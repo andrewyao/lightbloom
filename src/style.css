@@ -73,7 +73,8 @@ body{--line:#292441;--paper:#fffaf0;color:var(--line);background:radial-gradient
 @keyframes paint{from{clip-path:circle(0% at 10% 90%);filter:saturate(0)}to{clip-path:circle(140% at 10% 90%);filter:saturate(1)}}
 @keyframes arrive{from{transform:scale(1.17)}}
 @keyframes shine{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
-.drawn h2{font:italic 800 18px/1.25 system-ui;letter-spacing:-.4px;position:relative;align-self:flex-start;background:#ffdf81;padding:7px 12px;margin:-20px 14px 0;border:2px solid var(--line);transform:rotate(-1deg)}
+/* WebKit ignores order when stacking, so without z-index the picture covers the heading on iPhones. */
+.drawn h2{font:italic 800 18px/1.25 system-ui;letter-spacing:-.4px;position:relative;z-index:1;align-self:flex-start;background:#ffdf81;padding:7px 12px;margin:-20px 14px 0;border:2px solid var(--line);transform:rotate(-1deg)}
 .result h2{background:#dbcaff;transform:rotate(1deg)}
 .drawn p,.ending p{color:var(--line);padding:15px 18px 20px;margin:0;line-height:1.42}
 .hiddenPanel{background:repeating-linear-gradient(130deg,#f2edf8,#f2edf8 6px,#ede7f5 6px,#ede7f5 8px);display:flex;align-items:center;justify-content:center;gap:10px;color:#665579;font-size:15px}
