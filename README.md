@@ -9,6 +9,12 @@ npm run dev
 
 `npm run build` writes a static site to `dist/`. Serve that folder over HTTP. Opening its `index.html` directly from disk does not work. The game makes no requests to other sites. Open the Field guide to review takeaways or clear points and progress.
 
+## Deploy
+
+The game is live at [andrewyao.app/manga](https://andrewyao.app/manga/). `scripts/deploy-web.sh` builds it into `public/manga` in the sibling `andrewyao-app` checkout. It does not commit or push there. The site adds the page's search text and a count of page loads.
+
+`showcase/` holds the game's entry in Light City, the site's homepage.
+
 ## Points
 
 - Each choice panel earns 10 points the first time a reader reveals it. Both choices are worth the same.
