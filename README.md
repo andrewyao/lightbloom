@@ -1,8 +1,35 @@
 # LightBloom
 
-Open index.html in a browser. The preview uses local HTML, CSS, JavaScript and SVG with no build step or network requests. Open the Field guide to review takeaways or clear completion marks. Browser storage on file URLs varies by browser.
+A manga reading game built with Vite. Requires Node 20.19 or later in the 20 line, or Node 22.12 or later.
+
+```sh
+npm install
+npm run dev
+```
+
+`npm run build` writes a static site to `dist/`. Serve that folder over HTTP. Opening its `index.html` directly from disk does not work. The game makes no requests to other sites. Open the Field guide to review takeaways or clear points and progress.
+
+## Points
+
+- Each choice panel earns 10 points the first time a reader reveals it. Both choices are worth the same.
+- Finishing a story earns 30 points, once.
+- Points raise the reader's rank, up to Manga Master at 630.
+
+The Uncomfortable Secret earns no points, because it deals with abuse and tells readers they can leave at any time. The browser stores that it was finished, but not the choices made in it.
+
+The rules are in `src/progress.js`. The score is derived from the panels found, so replaying a scene never adds points twice.
+
+## Content
 
 The eight fictional stories are a prototype for ages 11–12. A child health professional and a safeguarding educator should review the scripts before use with children. The prototype uses illustrated choices with immediate feedback and a shared next scene. It has no audio or free-text input.
+
+## Languages
+
+The menu in the header switches between English, Simplified Chinese and Traditional Chinese. Traditional Chinese uses Taiwan vocabulary. The first visit follows the browser's language, and a choice from the menu is remembered. Switching during a story keeps the reader's place.
+
+The Chinese scripts are draft translations. A native speaker, a child health professional and a safeguarding educator should review them before use with children.
+
+Interface text is in `src/i18n.js`. Stories are in `src/stories/`, one file per language. All three story files must keep the same order and shape.
 
 ## Editorial references
 
@@ -15,9 +42,9 @@ The eight fictional stories are a prototype for ages 11–12. A child health pro
 
 ## Browser checks
 
-With Chrome installed and playwright-core available, run `node smoke.cjs` from this directory. The test runs in an isolated browser context.
+With Chrome installed, run `npm test`. It builds the game and plays the result in an isolated browser context.
 
 ## Manga pages
 
-Each chapter uses a 3 × 3 illustration sheet under pages/. Each row is a scene. The left column introduces it, the middle reveals choice A and the right reveals choice B. Six panels appear on a completed page. Panels remain visible until the reader leaves the story. The smaller cover sheets keep the library lightweight. The reader follows the device’s reduced motion setting.
+Each chapter uses a 3 × 3 illustration sheet under `src/pages/`. Each row is a scene. The left column introduces it, the middle reveals choice A and the right reveals choice B. Six panels appear on a completed page. Panels remain visible until the reader leaves the story. The smaller cover sheets keep the library lightweight. The reader follows the device’s reduced motion setting.
 # lightbloom
