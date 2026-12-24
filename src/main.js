@@ -4,19 +4,26 @@ import * as progress from './progress.js'
 
 const main=document.querySelector('main')
 const home=document.querySelector('#home')
+const points=document.querySelector('#points')
 const guide=document.querySelector('#guide')
 const language=document.querySelector('#language')
 const toast=document.querySelector('#toast')
+// Story positions on each shelf, in the order of locales[code].shelves.
+const shelves=[[0,1,2,3,4,5,6,7],[8,9,10],[11,12,13],[14,15,16],[17,18,19],[20,21]]
+// Drafts awaiting expert review. Only the dev server and `vite build --mode draft` show them.
+if(import.meta.env.MODE!=='production')shelves.push([22,23])
+const listed=shelves.flat()
 let toastTimer
 let t
 let redraw=shelf
-home.innerHTML=flower()+'LightBloom'
+home.innerHTML=flower(40)
 home.onclick=shelf
 guide.onclick=fieldGuide
 function setLanguage(code){
  t=locales[code]
  document.documentElement.lang=code
- document.title=t.pageTitle
+ document.title=`${t.title} · ${t.tagline}`
+ home.setAttribute('aria-label',t.title)
  guide.textContent=t.guide
  language.value=code
  language.setAttribute('aria-label',t.language)
@@ -34,6 +41,9 @@ language.onchange=()=>{
 function show(html){
  clearToast()
  main.innerHTML=html
+ points.hidden=false
+ points.textContent='★ '+progress.points()
+ points.setAttribute('aria-label',t.points(progress.points()))
  main.focus({preventScroll:true})
  window.scrollTo(0,0)
 }
@@ -62,20 +72,24 @@ function scoreboard(){
  const score=progress.points()
  const {level,floor,next}=progress.rank()
  const share=next?(score-floor)/(next-floor)*100:100
- return `<aside class="score"><strong>${t.ranks[level]}</strong><b class="total">★ ${t.points(score)}</b>
+ return `<aside class="score"><strong>${t.ranks[level]}</strong>
  <span class="meter" aria-hidden="true"><i style="width:${share}%"></i></span>
- <span>${next?t.toNext(next-score):t.topRank}</span><span>${t.finished(progress.doneCount())}</span></aside>`
+ <span>${next?t.toNext(next-score):t.topRank}</span><span>${t.finished(listed.filter(progress.isDone).length,listed.length)}</span></aside>`
 }
 function pips(i,all){
  if(!progress.isScored(i))return `<span class="pips">${t.unscored}</span>`
  const n=progress.foundIn(i)
  return `<span class="pips" role="img" aria-label="${t.found(n,all)}">${'★'.repeat(n)}${'☆'.repeat(all-n)}</span>`
 }
+function card([title,topic,,,,,...steps],i){
+ return `<button class="card" data-id="${i}"><span class="num">${progress.isDone(i)?'✓ '+t.done:String(i+1).padStart(2,'0')}</span>${picture(i,0,0,true)}<span class="label"><small>${topic}</small><strong>${title}</strong>${pips(i,steps.length*2)}</span></button>`
+}
 function shelf(){
  redraw=shelf
- show(`<section class="intro"><div><small>${t.tagline}</small><h1>${t.choose}</h1><p>${t.intro}</p></div>
+ const cards=t.stories.map(card)
+ show(`<section class="intro"><small>${t.tagline}</small><h1>${t.title}</h1><p>${t.intro}</p>
  ${scoreboard()}</section>
- <div class="grid">${t.stories.map(([title,topic,,,,,...steps],i)=>`<button class="card" data-id="${i}"><span class="num">${progress.isDone(i)?'✓ '+t.done:'0'+(i+1)}</span>${picture(i,0,0,true)}<span class="label"><small>${topic}</small><strong>${title}</strong>${pips(i,steps.length*2)}</span></button>`).join('')}</div>
+ ${shelves.map((ids,s)=>`<section class="shelf"><h2>${t.shelves[s]}</h2><div class="grid">${ids.map(i=>cards[i]).join('')}</div></section>`).join('')}
  <footer>${t.footer}</footer>`)
  main.querySelectorAll('.card').forEach(b=>b.onclick=()=>readBook(+b.dataset.id))
 }
@@ -83,7 +97,7 @@ function fieldGuide(){
  redraw=fieldGuide
  show(`<article><button class="back">← ${t.allStories}</button><h1>${t.guide}</h1>
  <p>${t.safety}</p>
- ${t.stories.map(([title,topic,,,,summary])=>`<details><summary>${topic}</summary><p>${summary}</p></details>`).join('')}
+ ${listed.map(i=>t.stories[i]).map(([title,topic,,,,summary])=>`<details><summary>${topic}</summary><p>${summary}</p></details>`).join('')}
  <p>${t.privacy}</p>
  <button class="reset">${t.clear}</button></article>`)
  main.querySelector('.back').onclick=shelf
@@ -100,6 +114,8 @@ function readBook(i,place={picks:[],scenes:1,ended:false}){
  const [title,topic,,,,summary,...steps]=t.stories[i]
  show(`<div class="reader"><div class="bar"><button class="back">← ${t.back}</button><small>${topic}</small><b class="count"></b>${progress.isScored(i)?'<b class="tally"></b>':''}</div>
  <h1>${title}</h1><div class="pages"></div><div class="actions"></div></div>`)
+ // The story's own bar shows points, and unscored stories show none.
+ points.hidden=true
  const book=main.querySelector('.reader')
  const pages=book.querySelector('.pages')
  const controls=book.querySelector('.actions')

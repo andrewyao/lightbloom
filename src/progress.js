@@ -2,8 +2,8 @@ import {stories} from './stories/en.js'
 
 export const PANEL_POINTS=10
 export const FINISH_POINTS=30
-// This story deals with abuse and says the reader can leave at any point, so nothing in it is rewarded or recorded per panel.
-const unscored=new Set(['shield'])
+// These stories deal with abuse, cruelty or self-harm and say the reader can leave at any point, so nothing in them is rewarded or recorded per panel.
+const unscored=new Set(['shield','promise','swing'])
 
 const foundKey='lightbloom.found'
 const ids=stories.map(story=>story[4])
@@ -15,7 +15,7 @@ export const isScored=i=>!unscored.has(ids[i])
 const allPanels=new Set(ids.flatMap((_,i)=>isScored(i)?panelsOf(i):[]))
 const topScore=allPanels.size*PANEL_POINTS+ids.filter((_,i)=>isScored(i)).length*FINISH_POINTS
 // One floor per name in locales[code].ranks.
-const rankFloors=[0,60,200,400,topScore]
+const rankFloors=[0,60,200,800,topScore]
 
 const done=new Set()
 const found=new Set()
@@ -23,7 +23,6 @@ try{ids.forEach((_,i)=>{if(localStorage.getItem(doneKey(i)))done.add(i)})}catch{
 try{for(const id of JSON.parse(localStorage.getItem(foundKey)))if(allPanels.has(id))found.add(id)}catch{}
 
 export const isDone=i=>done.has(i)
-export const doneCount=()=>done.size
 export const hasPanel=(i,n,j)=>found.has(panelId(i,n,j))
 export const foundIn=i=>panelsOf(i).filter(id=>found.has(id)).length
 

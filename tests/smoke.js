@@ -3,18 +3,22 @@ import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import {locales} from '../src/i18n.js'
 
-const server=await preview({preview:{port:0,host:'127.0.0.1'}})
+const total=locales.en.stories.length
+const unscored=['shield','promise','swing'].map(id=>locales.en.stories.findIndex(story=>story[4]===id))
+const serve=outDir=>preview({build:{outDir},preview:{port:0,host:'127.0.0.1'}})
+const server=await serve('dist-draft')
+const publicServer=await serve('dist')
 const url=server.resolvedUrls.local[0]
 let browser
 try{
 browser=await chromium.launch({channel:'chrome',headless:true})
  const errors=[]
- const open=async(locale='en-US')=>{
+ const open=async(locale='en-US',address=url)=>{
    const page=await browser.newPage({locale,reducedMotion:'reduce'})
    page.on('pageerror',e=>errors.push(e.message))
    page.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.status()+' '+r.url())})
    page.setDefaultTimeout(10000)
-   await page.goto(url)
+   await page.goto(address)
    return page
  }
  const translated=async page=>{
@@ -31,7 +35,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  }))
  assert.equal(shapes.length,3)
  for(const {stories} of shapes){
-   assert.equal(stories.length,8)
+   assert.equal(stories.length,total)
    for(const [,,...rest] of stories)assert.deepEqual(rest,[true,true,true,true,...Array(3).fill(Array(6).fill(true))])
  }
  assert.deepEqual(shapes[1],shapes[0])
@@ -41,8 +45,10 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    img.src=el.style.backgroundImage.slice(5,-2)
    return img.decode().then(()=>img.src)
  })))
- assert.equal(new Set(await decodeInk()).size,8,'eight distinct covers')
- for(let i=0;i<8;i++){
+ assert.equal(new Set(await decodeInk()).size,total,'every story has its own cover')
+ assert.deepEqual(await page.locator('.shelf').evaluateAll(els=>els.map(el=>el.querySelectorAll('.card').length)),[8,3,3,3,3,2,2])
+ assert.equal(await page.locator('.num').last().innerText(),'24')
+ for(let i=0;i<total;i++){
    await page.locator('.card').nth(i).click()
    await decodeInk()
    await page.click('.back')
@@ -57,14 +63,16 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.equal(await page.locator('html').getAttribute('lang'),lang)
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  await translated(page)
+ assert.equal(await page.locator('h1').innerText(),locales[lang].title)
+ assert.equal(await page.locator('#home').getAttribute('aria-label'),locales[lang].title)
+ assert.ok((await page.title()).startsWith(locales[lang].title))
  assert.ok((await page.locator('#guide').boundingBox()).height<50,'guide button stays on one line')
  await page.click('.card')
  await page.click('.choice')
  await page.click('.other')
  await page.keyboard.press('Escape')
- assert.equal(await page.locator('.card').count(),8)
- assert.equal(await page.locator('.card').count(),8)
- for(let i=0;i<8;i++){
+ assert.equal(await page.locator('.card').count(),total)
+ for(let i=0;i<total;i++){
  await page.locator('.card').nth(i).click()
  for(let n=0;n<3;n++){
  assert.equal(await page.locator('.drawn').count(),2*n+1)
@@ -81,9 +89,9 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await page.locator('.primary').click()
  }
  await page.reload()
- assert.match(await page.locator('aside').innerText(),lang==='en'?/8 of 8/:/8 \/ 8/)
+ assert.match(await page.locator('aside').innerText(),lang==='en'?/24 of 24/:/24 \/ 24/)
  assert.equal(await page.locator('html').getAttribute('lang'),lang)
- assert.equal(await marks(),8)
+ assert.equal(await marks(),total)
  await page.click('#guide')
  await translated(page)
  page.once('dialog',d=>d.accept())
@@ -123,7 +131,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
 
  const checkScore=async()=>{
  const page=await open()
- const total=async()=>Number((await page.locator('.total').innerText()).match(/\d+/)[0])
+ const score=async()=>Number((await page.locator('#points').innerText()).match(/\d+/)[0])
  const tally=async()=>Number((await page.locator('.tally').innerText()).match(/\d+/)[0])
  const play=async(i,j)=>{
    await page.locator('.card').nth(i).click()
@@ -132,7 +140,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
      await page.locator('.actions .primary').click()
    }
  }
- assert.equal(await total(),0)
+ assert.equal(await score(),0)
  await page.locator('.card').first().click()
  await page.locator('.choice').first().click()
  assert.equal(await tally(),10)
@@ -157,30 +165,44 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.equal(await tally(),70,'a replay earns nothing')
  await page.locator('.actions .primary').click()
  await page.reload()
- assert.equal(await total(),70,'points survive a reload')
- await play(7,0)
- assert.equal(await page.locator('.tally,.burst,.worth,.gallery').count(),0,'the personal safety story shows no points')
- assert.doesNotMatch(await page.evaluate(()=>localStorage.getItem('lightbloom.found')),/shield/)
- await page.locator('.actions .primary').click()
- assert.equal(await total(),70)
- for(let i=0;i<7;i++)for(const j of [0,1]){
+ assert.equal(await score(),70,'points survive a reload')
+ for(const i of unscored){
+   await play(i,0)
+   assert.equal(await page.locator('.tally,.burst,.worth,.gallery').count(),0,'sensitive stories show no points')
+   assert.equal(await page.locator('#points').isVisible(),false,'sensitive stories hide the header points')
+   assert.doesNotMatch(await page.evaluate(()=>localStorage.getItem('lightbloom.found')),/shield|promise|swing/)
+   await page.locator('.actions .primary').click()
+ }
+ assert.equal(await score(),70)
+ for(let i=0;i<total;i++)if(!unscored.includes(i))for(const j of [0,1]){
    await play(i,j)
    await page.locator('.actions .primary').click()
  }
- assert.equal(await total(),630)
+ assert.equal(await score(),1890)
  assert.match(await page.locator('.score').innerText(),/Manga Master[^]*Every panel found!/)
  await page.click('#guide')
  page.once('dialog',d=>d.accept())
  await page.click('.reset')
- assert.equal(await total(),0)
+ assert.equal(await score(),0)
  await page.reload()
- assert.equal(await total(),0)
+ assert.equal(await score(),0)
  await page.evaluate(()=>localStorage.setItem('lightbloom.found','["music.0.0","music.9.9","shield.0.0",7]'))
  await page.reload()
- assert.equal(await total(),10,'unknown stored panels are ignored')
+ assert.equal(await score(),10,'unknown stored panels are ignored')
  await page.evaluate(()=>localStorage.setItem('lightbloom.found','{broken'))
  await page.reload()
- assert.equal(await total(),0)
+ assert.equal(await score(),0)
+ }
+
+ const checkDrafts=async()=>{
+ const page=await open('en-US',publicServer.resolvedUrls.local[0])
+ assert.equal(await page.locator('.card').count(),22)
+ assert.match(await page.locator('aside').innerText(),/0 of 22/)
+ const hidden=/Sensitive|The Promise|The Quiet Swing|A friend in crisis/
+ assert.doesNotMatch(await page.locator('main').innerText(),hidden)
+ await page.click('#guide')
+ assert.equal(await page.locator('details').count(),22)
+ assert.doesNotMatch(await page.locator('main').textContent(),hidden)
  }
 
  const checkDetection=async(locale,lang)=>{
@@ -194,12 +216,14 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    checkContent(),
    checkSwitching(),
    checkScore(),
+   checkDrafts(),
    ...['en','zh-Hans','zh-Hant'].flatMap(lang=>[[1280,920,0],[360,740,1]].map(view=>checkStories(lang,...view))),
    ...detections.map(([locale,lang])=>checkDetection(locale,lang))
  ])
  assert.deepEqual(errors,[])
- console.log('48 choices in 3 languages, scoring, switching, detection, storage, reset and layout passed')
+ console.log('144 choices in 3 languages, hidden drafts, scoring, switching, detection, storage, reset and layout passed')
 }finally{
  await browser?.close()
  await server.close()
+ await publicServer.close()
 }

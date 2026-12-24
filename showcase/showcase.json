@@ -1,10 +1,10 @@
 {
-  "title": "LightBloom",
+  "title": "What Would You Do?",
   "built": "December 2026",
-  "description": "Eight manga stories about growing up, from puberty and periods to crushes and personal safety. Choose what happens next, watch the panel appear, and earn points for every one you find. In English, Simplified Chinese and Traditional Chinese.",
+  "description": "Twenty-two manga stories about growing up, from puberty and crushes to vaping, studying and standing up to bullies. Choose what happens next, watch the panel appear, and earn points for every one you find. In English, Simplified Chinese and Traditional Chinese.",
   "github": "https://github.com/andrewyao/lightbloom",
   "open": {
     "href": "/manga/",
-    "label": "Open lightbloom"
+    "label": "Open the game"
   }
 }
