@@ -17,13 +17,19 @@ let browser
 try{
 browser=await chromium.launch({channel:'chrome',headless:true})
  const errors=[]
- const open=async(locale='en-US',address=url,reader=answers())=>{
+ const dismissNote=page=>page.click('.review .primary')
+ const reload=async page=>{
+   await page.reload()
+   await dismissNote(page)
+ }
+ const open=async(locale='en-US',address=url,reader=answers(),dismiss=!!reader)=>{
    const localStorage=reader?[{name:'lightbloom.reader',value:JSON.stringify(reader)}]:[]
    const page=await browser.newPage({locale,reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:new URL(address).origin,localStorage}]}})
    page.on('pageerror',e=>errors.push(e.message))
    page.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.status()+' '+r.url())})
    page.setDefaultTimeout(10000)
    await page.goto(address)
+   if(dismiss)await dismissNote(page)
    return page
  }
  const introduce=async(page,{band,gender})=>{
@@ -123,7 +129,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await translated(page)
  await page.locator('.primary').click()
  }
- await page.reload()
+ await reload(page)
  assert.match(await page.locator('aside').innerText(),lang==='en'?/24 of 24/:/24 \/ 24/)
  assert.equal(await page.locator('html').getAttribute('lang'),lang)
  assert.equal(await marks(),total)
@@ -232,7 +238,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await play(0,0)
  assert.equal(await tally(),70,'a replay earns nothing')
  await page.locator('.actions .primary').click()
- await page.reload()
+ await reload(page)
  assert.equal(await score(),70,'points survive a reload')
  for(const i of unscored){
    await play(i,0)
@@ -254,14 +260,15 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  page.once('dialog',d=>d.accept())
  await page.click('.reset')
  await introduce(page,answers())
+ await dismissNote(page)
  assert.equal(await score(),0)
- await page.reload()
+ await reload(page)
  assert.equal(await score(),0)
  await page.evaluate(()=>localStorage.setItem('lightbloom.found','["music.0.0","music.9.9","shield.0.0",7]'))
- await page.reload()
+ await reload(page)
  assert.equal(await score(),10,'unknown stored panels are ignored')
  await page.evaluate(()=>localStorage.setItem('lightbloom.found','{broken'))
- await page.reload()
+ await reload(page)
  assert.equal(await score(),0)
  }
 
@@ -306,8 +313,9 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  }
  await start.click()
+ await dismissNote(page)
  assert.equal(await page.locator('.card').count(),total-1)
- await page.reload()
+ await reload(page)
  assert.equal(await page.locator('.welcome').count(),0,'the answers survive a reload')
  await page.click('#guide')
  await page.click('.change')
@@ -320,6 +328,55 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await introduce(page,answers('10-12','boy'))
  assert.equal(await page.locator('[data-id="1"]').count(),0)
  assert.equal(await page.locator('[data-id="0"]').count(),1)
+ }
+
+ const checkNote=async()=>{
+ const english='These stories have not yet been reviewed by a child health professional or a safeguarding educator. Please read them together with a parent or another adult you trust. They are not medical advice. If you feel unsafe, tell a trusted adult or call your local emergency number.'
+ const address=publicServer.resolvedUrls.local[0]
+ const page=await open('en-US',address,null)
+ await page.setViewportSize({width:390,height:844})
+ await introduce(page,answers())
+ const shown=async()=>{
+   assert.equal(await page.locator('.review').count(),1)
+   assert.equal(await page.locator('.card').count(),0)
+   assert.equal(await page.locator('#guide').isVisible(),false)
+ }
+ await shown()
+ await page.reload()
+ await shown()
+ await page.click('#home')
+ await shown()
+ await page.locator('main').press('Escape')
+ await shown()
+ for(const lang of ['zh-Hans','zh-Hant','en']){
+   await page.selectOption('#language',lang)
+   const {note,noteTitle,noteDone}=locales[lang]
+   const text=lang==='en'?english:note
+   assert.equal(await page.locator('.review p').innerText(),text)
+   await page.getByRole('region',{name:noteTitle,exact:true}).waitFor()
+   await translated(page)
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+   const box=await page.getByRole('button',{name:noteDone,exact:true}).boundingBox()
+   assert.ok(box.y+box.height<=844,'the whole note fits on a phone')
+   await page.locator('main').focus()
+   await page.keyboard.press('Tab')
+   await page.keyboard.press('Enter')
+   assert.equal(await page.locator('.card').count(),22)
+   await page.locator('#guide').focus()
+   await page.keyboard.press('Enter')
+   assert.equal(await page.getByRole('region',{name:noteTitle,exact:true}).locator('p').innerText(),text)
+   await translated(page)
+   await page.click('.back')
+   await page.locator('.card').first().click()
+   assert.equal(await page.locator('.scene').count(),1)
+   await page.reload()
+ }
+ await dismissNote(page)
+ await page.click('#guide')
+ page.once('dialog',d=>d.accept())
+ await page.click('.reset')
+ await introduce(page,answers())
+ await shown()
  }
 
  const checkLibrary=async(reader,ids,younger=[])=>{
@@ -344,7 +401,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    const graphs=locales.en.stories.filter(story=>story[4]!=='bag').map(story=>storyGraph(story))
    return {ids:graphs.map(({key})=>key),panels:graphs.flatMap(({key,nodes})=>[...nodes.keys()].flatMap(n=>[0,1].map(j=>[key,n,j].join('.'))))}
  })())
- await page.reload()
+ await reload(page)
  assert.match(await page.locator('.score').innerText(),/Manga Master[^]*Every panel found!/)
  }
 
@@ -361,6 +418,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    checkScore(),
    checkDrafts(),
    checkWelcome(),
+   checkNote(),
    checkTopRank(),
    checkLibrary(answers('6-10'),[4,7,11,14,15,16,17,18,19]),
    checkLibrary(answers('12+','girl'),[1,2,3,5,6,7,8,9,10,12,13,14,20,21,22,23],[4,11,15,16,17,18,19]),
@@ -368,7 +426,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    ...detections.map(([locale,lang])=>checkDetection(locale,lang))
  ])
  assert.deepEqual(errors,[])
- console.log('144 choices in 3 languages, hidden drafts, age bands, first screen, scoring, switching, detection, storage, reset and layout passed')
+ console.log('144 choices in 3 languages, hidden drafts, age bands, first screen, review note, scoring, switching, detection, storage, reset and layout passed')
 }finally{
  await browser?.close()
  await server.close()
