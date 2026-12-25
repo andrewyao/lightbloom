@@ -1,6 +1,9 @@
-import {flower,picture} from './art.js'
+import {storyGraph} from './story.js'
+import {lead} from './stories/leads.js'
+import {flower,picture,scenePicture} from './art.js'
 import {locales,languageKey,preferredLanguage} from './i18n.js'
 import * as progress from './progress.js'
+import {bandOf,birthYears,clearReader,firstAge,genders,loadReader,placeFor,saveReader} from './reader.js'
 
 const main=document.querySelector('main')
 const home=document.querySelector('#home')
@@ -12,13 +15,26 @@ const toast=document.querySelector('#toast')
 const shelves=[[0,1,2,3,4,5,6,7],[8,9,10],[11,12,13],[14,15,16],[17,18,19],[20,21]]
 // Drafts awaiting expert review. Only the dev server and `vite build --mode draft` show them.
 if(import.meta.env.MODE!=='production')shelves.push([22,23])
-const listed=shelves.flat()
+let reader=loadReader()
 let toastTimer
 let t
 let redraw=shelf
 home.innerHTML=flower(40)
-home.onclick=shelf
-guide.onclick=fieldGuide
+home.onclick=()=>enter(shelf)
+guide.onclick=()=>enter(fieldGuide)
+// Nothing opens until the reader has answered the first screen.
+function enter(view){
+ if(reader)view()
+ else if(!main.querySelector('.welcome'))welcome()
+}
+// The shelves this reader sees, without the empty ones. Outgrown stories share the last shelf.
+function library(){
+ if(!reader)return []
+ const now=new Date()
+ const pick=(ids,place)=>ids.filter(i=>placeFor(t.stories[i][4],reader,now)===place)
+ return [...shelves.map((ids,s)=>({name:t.shelves[s],ids:pick(ids,'current')})),{name:t.younger,ids:pick(shelves.flat(),'younger')}].filter(({ids})=>ids.length)
+}
+const visible=()=>library().flatMap(({ids})=>ids)
 function setLanguage(code){
  t=locales[code]
  document.documentElement.lang=code
@@ -41,22 +57,24 @@ language.onchange=()=>{
 function show(html){
  clearToast()
  main.innerHTML=html
- points.hidden=false
- points.textContent='★ '+progress.points()
- points.setAttribute('aria-label',t.points(progress.points()))
+ points.hidden=guide.hidden=!reader
+ const score=progress.points(visible())
+ points.textContent='★ '+score
+ points.setAttribute('aria-label',t.points(score))
  main.focus({preventScroll:true})
  window.scrollTo(0,0)
 }
 // Runs an action that may earn points, then celebrates only what is new.
 function earn(action,panel){
- const before=progress.points()
- const {level}=progress.rank()
+ const list=visible()
+ const before=progress.points(list)
+ const {level}=progress.rank(list)
  action()
- const gained=progress.points()-before
+ const gained=progress.points(list)-before
  if(!gained)return
  panel.classList.add('fresh')
  panel.insertAdjacentHTML('beforeend',`<span class="burst" aria-hidden="true">+${gained}</span>`)
- const now=progress.rank().level
+ const now=progress.rank(list).level
  const rankUp=now>level
  toast.className=rankUp?'rankUp':''
  toast.innerHTML=rankUp?`<b>${t.rankUp}</b> ${t.ranks[now]}`:'+'+t.points(gained)
@@ -68,118 +86,207 @@ function clearToast(){
  toast.className=''
  toast.textContent=''
 }
-function scoreboard(){
- const score=progress.points()
- const {level,floor,next}=progress.rank()
+function scoreboard(list){
+ const score=progress.points(list)
+ const {level,floor,next}=progress.rank(list)
  const share=next?(score-floor)/(next-floor)*100:100
  return `<aside class="score"><strong>${t.ranks[level]}</strong>
  <span class="meter" aria-hidden="true"><i style="width:${share}%"></i></span>
- <span>${next?t.toNext(next-score):t.topRank}</span><span>${t.finished(listed.filter(progress.isDone).length,listed.length)}</span></aside>`
+ <span>${next?t.toNext(next-score):t.topRank}</span><span>${t.finished(list.filter(progress.isDone).length,list.length)}</span></aside>`
 }
 function pips(i,all){
  if(!progress.isScored(i))return `<span class="pips">${t.unscored}</span>`
  const n=progress.foundIn(i)
  return `<span class="pips" role="img" aria-label="${t.found(n,all)}">${'★'.repeat(n)}${'☆'.repeat(all-n)}</span>`
 }
-function card([title,topic,,,,,...steps],i){
- return `<button class="card" data-id="${i}"><span class="num">${progress.isDone(i)?'✓ '+t.done:String(i+1).padStart(2,'0')}</span>${picture(i,0,0,true)}<span class="label"><small>${topic}</small><strong>${title}</strong>${pips(i,steps.length*2)}</span></button>`
+function card(i,position){
+ const [title,topic,,,id,,...steps]=t.stories[i]
+ const {min,max}=bandOf(id)
+ return `<button class="card" data-id="${i}"><span class="num">${progress.isDone(i)?'✓ '+t.done:String(position+1).padStart(2,'0')}</span>${picture(i,0,0,true)}<span class="label"><small>${topic}</small><strong>${title}</strong><span class="ages">${t.ages(min,max)}</span>${pips(i,steps.length*2)}</span></button>`
 }
 function shelf(){
  redraw=shelf
- const cards=t.stories.map(card)
+ const list=visible()
  show(`<section class="intro"><small>${t.tagline}</small><h1>${t.title}</h1><p>${t.intro}</p>
- ${scoreboard()}</section>
- ${shelves.map((ids,s)=>`<section class="shelf"><h2>${t.shelves[s]}</h2><div class="grid">${ids.map(i=>cards[i]).join('')}</div></section>`).join('')}
+ ${list.length?scoreboard(list):`<p class="notice">${t.tooYoung(firstAge)}</p><button class="change">${t.change}</button>`}</section>
+ ${library().map(({name,ids})=>`<section class="shelf"><h2>${name}</h2><div class="grid">${ids.map(i=>card(i,list.indexOf(i))).join('')}</div></section>`).join('')}
  <footer>${t.footer}</footer>`)
  main.querySelectorAll('.card').forEach(b=>b.onclick=()=>readBook(+b.dataset.id))
+ main.querySelector('.change')?.addEventListener('click',()=>welcome())
+}
+// draft keeps unsaved answers through a language switch.
+function welcome(draft={...reader}){
+ redraw=()=>welcome(draft)
+ const months=new Intl.DateTimeFormat(document.documentElement.lang,{month:'long'})
+ const options=(label,values,chosen,text=String)=>`<option value="">${label}</option>`+values.map(v=>`<option value="${v}"${v===chosen?' selected':''}>${text(v)}</option>`).join('')
+ show(`<form class="welcome">${reader?`<button type="button" class="back">← ${t.allStories}</button>`:''}
+ <h1>${t.aboutYou}</h1><p>${t.whyAsk}</p>
+ <fieldset><legend>${t.born}</legend><div class="born">
+  <select name="month" aria-label="${t.month}">${options(t.month,Array.from({length:12},(_,m)=>m+1),draft.month,m=>months.format(new Date(2000,m-1,1)))}</select>
+  <select name="year" aria-label="${t.year}">${options(t.year,birthYears(new Date()),draft.year)}</select>
+ </div></fieldset>
+ <fieldset><legend>${t.gender}</legend><div class="genders">${genders.map((g,n)=>`<label><input type="radio" name="gender" value="${g}"${g===draft.gender?' checked':''}><span>${t.genders[n]}</span></label>`).join('')}</div></fieldset>
+ <button class="primary">${reader?t.save:t.start}</button></form>`)
+ const form=main.querySelector('form')
+ const submit=form.querySelector('.primary')
+ const check=()=>submit.disabled=!(draft.month&&draft.year&&draft.gender)
+ check()
+ form.onchange=({target:{name,value}})=>{
+   draft[name]=name==='gender'?value:Number(value)
+   check()
+ }
+ form.onsubmit=e=>{
+   e.preventDefault()
+   reader=draft
+   saveReader(reader)
+   shelf()
+ }
+ form.querySelector('.back')?.addEventListener('click',shelf)
 }
 function fieldGuide(){
  redraw=fieldGuide
  show(`<article><button class="back">← ${t.allStories}</button><h1>${t.guide}</h1>
  <p>${t.safety}</p>
- ${listed.map(i=>t.stories[i]).map(([title,topic,,,,summary])=>`<details><summary>${topic}</summary><p>${summary}</p></details>`).join('')}
+ ${visible().map(i=>t.stories[i]).map(([title,topic,,,,summary])=>`<details><summary>${topic}</summary><p>${summary}</p></details>`).join('')}
  <p>${t.privacy}</p>
- <button class="reset">${t.clear}</button></article>`)
+ <div class="settings"><button class="change">${t.change}</button><button class="reset">${t.clear}</button></div></article>`)
+ main.querySelector('.change').onclick=()=>welcome()
  main.querySelector('.back').onclick=shelf
  main.querySelector('.reset').onclick=()=>{
    if(!confirm(t.confirmClear))return
    progress.clearProgress()
-   shelf()
+   clearReader()
+   reader=null
+   welcome()
  }
 }
-// place records how far the reader got, so a language switch can rebuild the same page.
-function readBook(i,place={picks:[],scenes:1,ended:false}){
+// Only the current path lives here. Saved discoveries never reveal a panel.
+function readBook(i,place){
+ const graph=storyGraph(t.stories[i])
+ place??={path:[{id:graph.start}],ended:false}
  redraw=()=>readBook(i,place)
- let rebuilding=true
- const [title,topic,,,,summary,...steps]=t.stories[i]
- show(`<div class="reader"><div class="bar"><button class="back">← ${t.back}</button><small>${topic}</small><b class="count"></b>${progress.isScored(i)?'<b class="tally"></b>':''}</div>
+ const [title,topic]=t.stories[i]
+ const scored=progress.isScored(i)
+ show(`<div class="reader"><div class="bar"><button class="back">← ${t.back}</button><small>${topic}</small><b class="count"></b>${scored?'<b class="tally"></b>':''}</div>
  <h1>${title}</h1><div class="pages"></div><div class="actions"></div></div>`)
- // The story's own bar shows points, and unscored stories show none.
  points.hidden=true
  const book=main.querySelector('.reader')
  const pages=book.querySelector('.pages')
  const controls=book.querySelector('.actions')
- const count=book.querySelector('.count')
- const tally=book.querySelector('.tally')
  book.querySelector('.back').onclick=shelf
-
- function reveal(html,focus){
-   if(tally)tally.textContent='★ '+progress.points()
-   count.textContent=pages.querySelectorAll('.drawn').length+' / '+steps.length*2
-   controls.innerHTML=html
-   if(!focus||rebuilding)return
-   focus.tabIndex=-1
-   focus.focus({preventScroll:true})
-   const target=focus.closest('.spread') && matchMedia('(min-width:721px)').matches?focus.closest('.spread'):focus
-   target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ const {path}=place
+ function focus(el){
+   el.tabIndex=-1
+   el.focus({preventScroll:true})
+   el.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
  }
- function worth(n,j){
-   if(!progress.isScored(i))return ''
-   return progress.hasPanel(i,n,j)?`<i class="worth seen" role="img" aria-label="${t.seen}">✓</i>`:`<i class="worth">+${progress.PANEL_POINTS}</i>`
+ function button(label,action,cls='primary'){
+   const btn=document.createElement('button')
+   btn.className=cls
+   btn.textContent=label
+   btn.onclick=action
+   controls.append(btn)
  }
- function gallery(){
-   if(!progress.isScored(i))return ''
-   const cells=steps.flatMap((_,n)=>[0,1].map(j=>progress.hasPanel(i,n,j)?picture(i,n,j+1):'<span class="frame missing" aria-hidden="true">?</span>'))
-   return `<h3>${t.found(progress.foundIn(i),cells.length)}</h3><div class="gallery">${cells.join('')}</div>`
+ function update(){
+   book.querySelector('.count').textContent=t.decision+' '+path.length
+   if(scored)book.querySelector('.tally').textContent='★ '+progress.points(visible())
+   controls.replaceChildren()
+   if(place.ended){
+     button(t.allStories,shelf)
+     button(t.again,()=>readBook(i),'other')
+     return
+   }
+   const entry=path.at(-1)
+   if(!entry.open){
+     button(t.more+' →',()=>{
+       entry.open=true
+       const question=ask(pages.lastElementChild,entry)
+       update()
+       focus(question)
+     })
+   }else if(entry.pick!=null){
+     const {next}=graph.nodes.get(entry.id).choices[entry.pick]
+     if(next===null)button(t.finish+' →',()=>finish(true))
+     else button(t.nextScene+' →',()=>{
+       const following={id:next}
+       path.push(following)
+       focus(scene(following))
+       update()
+     })
+   }
  }
- function ask(n){
-   place.scenes=n+1
-   const [heading,prompt,a,,b]=steps[n]
-   const row=document.createElement('section')
-   row.className='spread'
-   row.innerHTML=`<section class="drawn"><h2>${heading}</h2>${picture(i,n)}<p>${prompt}</p></section><section class="hiddenPanel" aria-hidden="true"><span>✧</span> ${t.hidden}</section>`
-   pages.append(row)
-   reveal(`<small>${t.next}</small><div class="options">${[a,b].map((word,j)=>`<button class="choice"><b>${j?'B':'A'}</b>${word}${worth(n,j)}</button>`).join('')}</div>`,n?row.firstElementChild:null)
-   controls.querySelectorAll('.choice').forEach((btn,j)=>btn.onclick=()=>choose(n,j))
+ function scene(entry){
+   const node=graph.nodes.get(entry.id)
+   const section=document.createElement('section')
+   section.className='scene'
+   const {warning}=node
+   const caption=lead(graph.key,node.index,document.documentElement.lang)
+   section.innerHTML=`${warning?'<p class="notice">'+warning+'</p>':''}
+    <small class="setting">${node.setting}</small>
+    <h2>${node.heading}</h2>
+    <div class="setup">
+     <div class="drawn">${scenePicture(i,node,0)}</div>
+     <div class="drawn">${scenePicture(i,node,1)}</div>
+     <p class="caption">${caption}</p>
+     <div class="drawn wide">${scenePicture(i,node,2)}<p>${node.prompt}</p></div>
+    </div>`
+   pages.append(section)
+   if(entry.open)ask(section,entry)
+   return section
  }
- function choose(n,j){
-   place.picks[n]=j
-   const row=pages.lastElementChild
-   const result=row.lastElementChild
-   result.removeAttribute('aria-hidden')
-   result.className='drawn result'
-   result.innerHTML=`<h2>${steps[n][2+2*j]}</h2>${picture(i,n,j+1)}<p>${steps[n][3+2*j]}</p>`
-   earn(()=>progress.findPanel(i,n,j),result)
-   reveal(`<button class="primary">${n===steps.length-1?t.finish:t.nextScene} →</button><button class="other">${t.other}</button>`,result)
-   controls.querySelector('.other').onclick=()=>{place.picks.length=n;row.remove();ask(n);if(!n)book.scrollIntoView()}
-   controls.querySelector('.primary').onclick=()=>n+1<steps.length?ask(n+1):finish()
+ function ask(section,entry){
+   const node=graph.nodes.get(entry.id)
+   const question=document.createElement('div')
+   question.className='question'
+   question.innerHTML=`<h3>${node.question||t.next}</h3><div class="options"></div>`
+   section.append(question)
+   const options=question.lastElementChild
+   function renderChoices(){
+     options.replaceChildren()
+     node.choices.forEach(({label,text},j)=>{
+       if(entry.pick===j){
+         options.insertAdjacentHTML('beforeend',`<section class="drawn result"><h2>${label}</h2>${scenePicture(i,node,3+j)}<p>${text}</p></section>`)
+         return
+       }
+       const btn=document.createElement('button')
+       btn.className='choice'
+       const reward=progress.hasPanel(i,node.id,j)?`<i class="worth seen" aria-label="${t.seen}">✓</i>`:`<i class="worth">+${progress.PANEL_POINTS}</i>`
+       btn.innerHTML=`<b>${j?'B':'A'}</b><span>${label}</span>${scored?reward:''}`
+       btn.onclick=()=>{
+         clearToast()
+         path.length=path.indexOf(entry)+1
+         place.ended=false
+         while(section.nextElementSibling)section.nextElementSibling.remove()
+         entry.pick=j
+         renderChoices()
+         const result=options.children[j]
+         earn(()=>progress.findPanel(i,node.id,j),result)
+         update()
+         focus(result)
+       }
+       options.append(btn)
+     })
+   }
+   renderChoices()
+   return question
  }
- function finish(){
+ function finish(award){
    place.ended=true
-   pages.insertAdjacentHTML('beforeend',`<section class="ending">${flower(45)}<small>${t.complete}</small><h2>${t.remember}</h2><p>${summary}</p>${gallery()}</section>`)
-   earn(()=>progress.finishStory(i),pages.lastElementChild)
-   reveal(`<button class="primary">${t.allStories}</button><button class="other">${t.again}</button>`,pages.lastElementChild)
-   controls.querySelector('.primary').onclick=shelf
-   controls.querySelector('.other').onclick=()=>readBook(i)
+   const {id,pick}=path.at(-1)
+   const {ending}=graph.nodes.get(id).choices[pick]
+   pages.insertAdjacentHTML('beforeend',`<section class="ending">${flower(45)}<small>${t.complete}</small>
+    ${ending?'<p>'+ending+'</p>':''}<h2>${t.remember}</h2><p>${graph.summary}</p>
+    ${scored?'<h3>'+t.found(progress.foundIn(i),graph.nodes.size*2)+'</h3>':''}</section>`)
+   if(award){
+     earn(()=>progress.finishStory(i),pages.lastElementChild)
+     focus(pages.lastElementChild)
+   }
+   update()
  }
- const {picks,scenes,ended}=place
- for(let n=0;n<scenes;n++){
-   ask(n)
-   if(n in picks)choose(n,picks[n])
- }
- if(ended)finish()
- rebuilding=false
+ path.forEach(scene)
+ if(place.ended)finish(false)
+ else update()
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target!==language)shelf()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.tagName!=='SELECT')enter(shelf)})
 setLanguage(preferredLanguage())
-shelf()
+enter(shelf)

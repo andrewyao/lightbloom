@@ -1,3 +1,5 @@
+import {storyGraph} from '../src/story.js'
+import {lead} from '../src/stories/leads.js'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
@@ -5,6 +7,8 @@ import {locales} from '../src/i18n.js'
 
 const total=locales.en.stories.length
 const unscored=['shield','promise','swing'].map(id=>locales.en.stories.findIndex(story=>story[4]===id))
+// Born in January, so the age holds all year. A ten-year-old who skips gender sees every story in its usual place.
+const aged=(age,gender='skip')=>({year:new Date().getFullYear()-age,month:1,gender})
 const serve=outDir=>preview({build:{outDir},preview:{port:0,host:'127.0.0.1'}})
 const server=await serve('dist-draft')
 const publicServer=await serve('dist')
@@ -13,13 +17,20 @@ let browser
 try{
 browser=await chromium.launch({channel:'chrome',headless:true})
  const errors=[]
- const open=async(locale='en-US',address=url)=>{
-   const page=await browser.newPage({locale,reducedMotion:'reduce'})
+ const open=async(locale='en-US',address=url,reader=aged(10))=>{
+   const localStorage=reader?[{name:'lightbloom.reader',value:JSON.stringify(reader)}]:[]
+   const page=await browser.newPage({locale,reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:new URL(address).origin,localStorage}]}})
    page.on('pageerror',e=>errors.push(e.message))
    page.on('response',r=>{if(r.status()>=400&&!r.url().endsWith('/favicon.ico'))errors.push(r.status()+' '+r.url())})
    page.setDefaultTimeout(10000)
    await page.goto(address)
    return page
+ }
+ const introduce=async(page,{year,month,gender})=>{
+   await page.selectOption('[name=month]',String(month))
+   await page.selectOption('[name=year]',String(year))
+   await page.locator(`[value=${gender}]`).check()
+   await page.click('.primary')
  }
  const translated=async page=>{
    if(await page.locator('html').getAttribute('lang')==='en')return
@@ -29,14 +40,26 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  const checkContent=async()=>{
  const page=await open()
  assert.equal(await page.locator('html').getAttribute('lang'),'en')
+ for(const [lang,{stories}] of Object.entries(locales))for(const story of stories){
+   const {nodes,key}=storyGraph(story)
+   for(const node of nodes.values())assert.ok(lead(key,node.index,lang)?.trim())
+ }
+ const sample=locales.en.stories[0]
+ assert.equal(storyGraph(sample.slice(0,7)).nodes.size,1)
+ assert.equal(storyGraph([...sample,sample[6]]).nodes.size,4)
+ assert.throws(()=>storyGraph(sample,[[0,1,0],[1,2,null],[2,null,null]]))
+ assert.throws(()=>storyGraph(sample,[[0,1,3],[1,2,null],[2,null,null]]))
  const shapes=Object.values(locales).map(({stories,...ui})=>({
    ui:Object.entries(ui).map(([k,v])=>[k,typeof v,!!v,Array.isArray(v)&&v.length]),
-   stories:stories.map(([title,topic,name,color,id,summary,...steps])=>[color,id,...[title,topic,name,summary].map(s=>!!s.trim()),...steps.map(step=>step.map(s=>!!s.trim()))])
+   stories:stories.map(([title,topic,name,color,id,summary,...steps])=>[color,id,...[title,topic,name,summary].map(s=>!!s.trim()),...steps.map(step=>[...step.slice(0,6).map(s=>!!s.trim()),Object.keys(step[6]??{})])])
  }))
  assert.equal(shapes.length,3)
  for(const {stories} of shapes){
    assert.equal(stories.length,total)
-   for(const [,,...rest] of stories)assert.deepEqual(rest,[true,true,true,true,...Array(3).fill(Array(6).fill(true))])
+   for(const [,,...rest] of stories){
+     assert.deepEqual(rest.slice(0,4),Array(4).fill(true))
+     for(const step of rest.slice(4))assert.deepEqual(step.slice(0,6),Array(6).fill(true))
+   }
  }
  assert.deepEqual(shapes[1],shapes[0])
  assert.deepEqual(shapes[2],shapes[0])
@@ -50,7 +73,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.equal(await page.locator('.num').last().innerText(),'24')
  for(let i=0;i<total;i++){
    await page.locator('.card').nth(i).click()
-   await decodeInk()
+   assert.equal((await decodeInk()).length,3)
    await page.click('.back')
  }
  }
@@ -68,23 +91,36 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.ok((await page.title()).startsWith(locales[lang].title))
  assert.ok((await page.locator('#guide').boundingBox()).height<50,'guide button stays on one line')
  await page.click('.card')
+ await page.click('.primary')
  await page.click('.choice')
- await page.click('.other')
+ await page.click('.choice')
  await page.keyboard.press('Escape')
  assert.equal(await page.locator('.card').count(),total)
  for(let i=0;i<total;i++){
  await page.locator('.card').nth(i).click()
- for(let n=0;n<3;n++){
- assert.equal(await page.locator('.drawn').count(),2*n+1)
- assert.equal(await page.locator('.hiddenPanel').count(),1)
- await page.locator('.choice').nth(j).click()
- assert.equal(await page.locator('.drawn').count(),2*n+2)
- assert.equal(await page.locator('.hiddenPanel').count(),0)
- assert.equal(await page.locator('.result .ink').last().evaluate(el=>el.style.backgroundPosition),[(j+1)*50+'%',n*50+'%'].join(' '))
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
- await translated(page)
- await page.locator('.primary').click()
+ const {start,nodes}=storyGraph(locales[lang].stories[i])
+ let id=start,n=0
+ while(id!==null){
+   const node=nodes.get(id)
+   const scene=page.locator('.scene').last()
+   assert.ok(node.setting?.trim())
+   assert.equal(await scene.locator('.setting').textContent(),node.setting)
+   assert.equal(await scene.locator('.drawn').count(),3)
+   assert.equal(await scene.locator('.question,.choice').count(),0)
+   assert.equal(await page.locator('.notice').count(),+unscored.includes(i))
+   await page.click('.primary')
+   assert.equal(await scene.locator('.choice').count(),2)
+   assert.equal(await scene.locator('.result').count(),0)
+   await scene.locator('.choice').nth(j).click()
+   assert.equal(await scene.locator('.choice').count(),1)
+   assert.equal(await page.locator('.drawn').count(),4*(++n))
+   assert.equal(await scene.locator('.result p').innerText(),node.choices[j].text)
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+   await translated(page)
+   await page.locator('.primary').click()
+   id=node.choices[j].next
  }
+ assert.equal(await page.locator('.ending').count(),1)
  await translated(page)
  await page.locator('.primary').click()
  }
@@ -97,6 +133,8 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  page.once('dialog',d=>d.accept())
  await page.click('.reset')
  assert.equal(await marks(),0)
+ assert.equal(await page.locator('.welcome').count(),1)
+ assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),['lightbloom.language'],'clearing removes the birthday too')
  }
 
  const checkSwitching=async()=>{
@@ -105,9 +143,11 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  const switchKeepsPlace=async()=>{
    const before=await panels()
    const buttons=await page.locator('.actions button').count()
-   for(const lang of ['zh-Hans','en']){
+   for(const lang of ['zh-Hans','zh-Hant','en']){
      await page.selectOption('#language',lang)
      assert.deepEqual(await panels(),before)
+     const visible=await page.locator('.setting').allTextContents()
+     assert.deepEqual(visible,locales[lang].stories[0].slice(6,6+visible.length).map(step=>step[6].setting))
      assert.equal(await page.locator('.actions button').count(),buttons)
      await translated(page)
    }
@@ -116,17 +156,42 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await page.locator('.card').first().click()
  await switchKeepsPlace()
  for(const j of [1,0,1]){
-   await page.locator('.choice').nth(j).click()
+   await page.click('.primary')
    await switchKeepsPlace()
-   await page.locator('.other').click()
+   await page.locator('.scene').last().locator('.choice').nth(j).click()
    await switchKeepsPlace()
-   await page.locator('.choice').nth(j).click()
-   await page.locator('.primary').click()
+   await page.click('.primary')
    await switchKeepsPlace()
  }
  assert.equal(await page.locator('.ending').count(),1)
- await page.locator('.other').click()
- assert.equal(await page.locator('.drawn').count(),1)
+ await page.locator('.scene').nth(1).locator('.choice').click()
+ await switchKeepsPlace()
+ assert.equal(await page.locator('.ending').count(),0)
+ assert.equal(await page.locator('.scene').count(),2)
+ assert.equal(await page.locator('.result p').last().innerText(),locales.en.stories[0][7][5])
+ await page.locator('.choice').first().click()
+ assert.equal(await page.locator('.scene').count(),1)
+ await page.click('.primary')
+ assert.equal(await page.locator('.question').count(),1)
+ await page.click('.back')
+ await page.locator('[data-id="19"]').click()
+ await page.click('.primary')
+ await page.locator('.choice').first().click()
+ await page.click('.primary')
+ assert.equal(await page.locator('.scene>h2').last().innerText(),'By the fountain')
+ await page.click('.choice')
+ await page.click('.primary')
+ assert.equal(await page.locator('.scene>h2').last().innerText(),'Your turn')
+ await page.click('.primary')
+ await page.locator('.choice').last().click()
+ await page.click('.primary')
+ assert.match(await page.locator('.ending').innerText(),/saved you a seat/)
+ await page.locator('.choice').last().click()
+ assert.equal(await page.locator('.ending').count(),0)
+ await page.click('.primary')
+ assert.match(await page.locator('.ending').innerText(),/speaking up/)
+ await page.click('.other')
+ assert.equal(await page.locator('.drawn').count(),3)
  }
 
  const checkScore=async()=>{
@@ -135,31 +200,35 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  const tally=async()=>Number((await page.locator('.tally').innerText()).match(/\d+/)[0])
  const play=async(i,j)=>{
    await page.locator('.card').nth(i).click()
-   for(let n=0;n<3;n++){
-     await page.locator('.choice').nth(j).click()
-     await page.locator('.actions .primary').click()
+   const {start,nodes}=storyGraph(locales.en.stories[i])
+   let id=start
+   while(id!==null){
+     await page.click('.primary')
+     const pick=Array.isArray(j)?j.shift():j
+     await page.locator('.scene').last().locator('.choice').nth(pick).click()
+     await page.click('.primary')
+     id=nodes.get(id).choices[pick].next
    }
  }
  assert.equal(await score(),0)
  await page.locator('.card').first().click()
+ await page.click('.primary')
  await page.locator('.choice').first().click()
  assert.equal(await tally(),10)
  assert.equal(await page.locator('.burst').innerText(),'+10')
  await page.selectOption('#language','zh-Hant')
  assert.equal(await tally(),10,'a language switch earns nothing')
  assert.equal(await page.locator('.burst').count(),0)
- await page.locator('.other').click()
- await page.locator('.choice').first().click()
- assert.equal(await tally(),10,'repeating a choice earns nothing')
- await page.locator('.other').click()
- await page.locator('.choice').nth(1).click()
+ await page.click('.choice')
  assert.equal(await tally(),20,'the other choice earns points')
+ await page.click('.choice')
+ assert.equal(await tally(),20,'repeating a choice earns nothing')
  await page.selectOption('#language','en')
  await page.click('.back')
  await play(0,0)
  assert.equal(await tally(),70)
  assert.match(await page.locator('#toast').innerText(),/Page Turner/)
- assert.equal(await page.locator('.gallery .missing').count(),2)
+ assert.equal(await page.locator('.result').count(),3)
  await page.locator('.actions .primary').click()
  await play(0,0)
  assert.equal(await tally(),70,'a replay earns nothing')
@@ -178,11 +247,14 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    await play(i,j)
    await page.locator('.actions .primary').click()
  }
+ await play(19,[0,1,0])
+ await page.click('.primary')
  assert.equal(await score(),1890)
  assert.match(await page.locator('.score').innerText(),/Manga Master[^]*Every panel found!/)
  await page.click('#guide')
  page.once('dialog',d=>d.accept())
  await page.click('.reset')
+ await introduce(page,aged(10))
  assert.equal(await score(),0)
  await page.reload()
  assert.equal(await score(),0)
@@ -205,6 +277,86 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.doesNotMatch(await page.locator('main').textContent(),hidden)
  }
 
+ const checkWelcome=async()=>{
+ const page=await open('en-US',url,null)
+ const blocked=async()=>{
+   assert.equal(await page.locator('.welcome').count(),1)
+   assert.equal(await page.locator('.card').count(),0)
+   assert.equal(await page.locator('#guide').isVisible(),false)
+   assert.equal(await page.locator('#points').isVisible(),false)
+ }
+ await blocked()
+ await page.click('#home')
+ await blocked()
+ await page.locator('main').press('Escape')
+ await blocked()
+ const start=page.locator('.primary')
+ await page.selectOption('[name=month]','1')
+ await page.locator('[value=girl]').check()
+ assert.equal(await start.isDisabled(),true)
+ await page.click('#home')
+ await page.locator('main').press('Escape')
+ assert.equal(await page.locator('[name=month]').inputValue(),'1','half-filled answers are kept')
+ assert.equal(await page.locator('[value=girl]').isChecked(),true)
+ await page.selectOption('[name=year]',String(aged(10).year))
+ assert.equal(await start.isDisabled(),false)
+ await page.selectOption('[name=year]','')
+ assert.equal(await start.isDisabled(),true,'a cleared answer blocks the start')
+ await page.selectOption('[name=year]',String(aged(10).year))
+ await page.setViewportSize({width:360,height:740})
+ for(const lang of ['zh-Hans','zh-Hant','en']){
+   await page.selectOption('#language',lang)
+   await translated(page)
+   assert.equal(await page.locator('[name=month]').inputValue(),'1')
+   assert.equal(await page.locator('[name=year]').inputValue(),String(aged(10).year))
+   assert.equal(await page.locator('[value=girl]').isChecked(),true)
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+ }
+ await start.click()
+ assert.equal(await page.locator('.card').count(),total-1)
+ await page.reload()
+ assert.equal(await page.locator('.welcome').count(),0,'the answers survive a reload')
+ await page.click('#guide')
+ await page.click('.change')
+ assert.equal(await page.locator('[value=girl]').isChecked(),true)
+ await page.locator('[value=boy]').check()
+ await page.click('.back')
+ assert.equal(await page.locator('[data-id="1"]').count(),1,'leaving without saving changes nothing')
+ await page.click('#guide')
+ await page.click('.change')
+ await introduce(page,aged(10,'boy'))
+ assert.equal(await page.locator('[data-id="1"]').count(),0)
+ assert.equal(await page.locator('[data-id="0"]').count(),1)
+ }
+
+ const checkLibrary=async(reader,ids,younger=[])=>{
+ const page=await open('en-US',url,reader)
+ assert.deepEqual(await page.locator('.card').evaluateAll(els=>els.map(el=>+el.dataset.id)),[...ids,...younger])
+ assert.equal(await page.locator('.shelf').filter({hasText:'For younger readers'}).locator('.card').count(),younger.length)
+ if(younger.length)assert.equal(await page.locator('.shelf h2').last().innerText(),'For younger readers')
+ const count=ids.length+younger.length
+ if(count){
+   assert.ok((await page.locator('aside').innerText()).includes(`0 of ${count} finished`))
+   assert.equal(await page.locator('.num').last().innerText(),String(count).padStart(2,'0'))
+ }else assert.match(await page.locator('.notice').innerText(),/start at age 6/)
+ await page.click('#guide')
+ assert.deepEqual(await page.locator('summary').allTextContents(),[...ids,...younger].map(i=>locales.en.stories[i][1]))
+ }
+
+ // Periods is hidden from a boy, so the top rank must not depend on it.
+ const checkTopRank=async()=>{
+ const page=await open('en-US',url,aged(10,'boy'))
+ await page.evaluate(found=>{
+   localStorage.setItem('lightbloom.found',JSON.stringify(found.panels))
+   for(const id of found.ids)localStorage.setItem('lightbloom.completed.'+id,'yes')
+ },(()=>{
+   const graphs=locales.en.stories.filter(story=>story[4]!=='bag').map(story=>storyGraph(story))
+   return {ids:graphs.map(({key})=>key),panels:graphs.flatMap(({key,nodes})=>[...nodes.keys()].flatMap(n=>[0,1].map(j=>[key,n,j].join('.'))))}
+ })())
+ await page.reload()
+ assert.match(await page.locator('.score').innerText(),/Manga Master[^]*Every panel found!/)
+ }
+
  const checkDetection=async(locale,lang)=>{
    const visitor=await open(locale)
    assert.equal(await visitor.locator('html').getAttribute('lang'),lang,locale)
@@ -217,11 +369,16 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    checkSwitching(),
    checkScore(),
    checkDrafts(),
+   checkWelcome(),
+   checkTopRank(),
+   checkLibrary(aged(5),[]),
+   checkLibrary(aged(6),[4,7,15,16,17,19]),
+   checkLibrary(aged(13,'girl'),[3,5,8,9,10,12,21,22,23],[1,2,4,6,7,11,13,14,15,16,17,18,19,20]),
    ...['en','zh-Hans','zh-Hant'].flatMap(lang=>[[1280,920,0],[360,740,1]].map(view=>checkStories(lang,...view))),
    ...detections.map(([locale,lang])=>checkDetection(locale,lang))
  ])
  assert.deepEqual(errors,[])
- console.log('144 choices in 3 languages, hidden drafts, scoring, switching, detection, storage, reset and layout passed')
+ console.log('144 choices in 3 languages, hidden drafts, age bands, first screen, scoring, switching, detection, storage, reset and layout passed')
 }finally{
  await browser?.close()
  await server.close()

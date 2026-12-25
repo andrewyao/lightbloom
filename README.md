@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` writes a static site to `dist/`. Serve that folder over HTTP. Opening its `index.html` directly from disk does not work. The game makes no requests to other sites. Open the Field guide to review takeaways or clear points and progress.
+`npm run build` writes a static site to `dist/`. Serve that folder over HTTP. Opening its `index.html` directly from disk does not work. The game makes no requests to other sites. Open the Field guide to review takeaways, change the birthday or gender, or clear everything the browser has saved.
 
 ## Deploy
 
@@ -19,7 +19,8 @@ The game is live at [andrewyao.app/manga](https://andrewyao.app/manga/). `script
 
 - Each choice panel earns 10 points the first time a reader reveals it. Both choices are worth the same.
 - Finishing a story earns 30 points, once.
-- Points raise the reader's rank, up to Manga Master at 1890.
+- Points raise the reader's rank, up to Manga Master at 1890 for a reader who can open every story. A reader with fewer stories needs fewer points.
+- Only stories the reader can open count. Points for a hidden story stay saved and return if the story does.
 
 The Uncomfortable Secret, The Promise and The Quiet Swing earn no points. They deal with abuse, cruel messages and self-harm, and they tell readers they can leave at any time. The browser stores that they were finished, but not the choices made in them.
 
@@ -27,9 +28,20 @@ The rules are in `src/progress.js`. The score is derived from the panels found, 
 
 ## Content
 
-The 24 fictional stories are a prototype for ages 11–12. The library groups them into shelves. A child health professional and a safeguarding educator should review the scripts before use with children. The prototype uses illustrated choices with immediate feedback and a shared next scene. It has no audio or free-text input.
+The 24 fictional stories are a prototype. They were first written for ages 11–12, and the age bands were added later without changing the text. The library groups the stories into shelves. A child health professional and a safeguarding educator should review the scripts and the age bands before use with children. Each decision starts with three manga panels. Keep reading reveals two covered outcomes. Selecting an alternative earlier in the story replaces its result and removes everything that followed, while keeping earned points. It has no audio or free-text input.
 
 The Sensitive shelf holds two drafts, The Promise and The Quiet Swing. `npm run dev` shows them. The published build hides them, although their text and art are still in its files. To publish them after an expert review, move `[22,23]` into the main `shelves` list in `src/main.js`. Check the crisis line numbers in each language first.
+
+## Age bands
+
+The first screen asks for a birth month and year, and a gender. The answers stay in the browser.
+
+- Each story has an age band. Readers can open it from one year before the band starts, so an 8–10 story opens at age 7.
+- Readers older than the band find the story on the For younger readers shelf.
+- A story can also be limited to girls or boys. The Emergency Kit is for girls and Something Is Changing is for boys. A reader who prefers not to say gets both.
+- The birth day is not asked, so a reader turns a year older on the 1st of the birth month.
+
+The bands and rules are in `src/reader.js`. Give every new story a band there.
 
 ## Languages
 
@@ -65,4 +77,8 @@ With Chrome installed, run `npm test`. It builds the game and plays the result i
 
 ## Manga pages
 
-Each chapter uses a 3 × 3 illustration sheet under `src/pages/`. Each row is a scene. The left column introduces it, the middle reveals choice A and the right reveals choice B. Six panels appear on a completed page. Panels remain visible until the reader leaves the story. The smaller cover sheets keep the library lightweight. The reader follows the device’s reduced motion setting.
+Stories have one or more decisions. Each script uses six metadata fields followed by scene rows of heading, narration, choice A, outcome A, choice B and outcome B. The final object includes a localized `setting` for time and place and can include a reader question, an opening warning or an endings array with the closing line for each terminal choice. Write the shared first two panels’ caption in all three languages in `src/stories/leads.js`.
+
+By default, both choices lead to the next row, with the final outcomes ending the story. To branch, add a route in `src/story.js` keyed by story id. Give each scene a row of `[stableId, nextA, nextB, optionalArt]` in script order. Start with the first row, use null for an ending and keep existing numeric ids for saved progress. All scenes must be reachable without loops. In Nobody Saw the book repair can last until closing time, skipping the mall encounter.
+
+In `src/pages/`, each intro-N.jpg holds four columns and three rows. Each row adds two panels for story 2N and two for story 2N+1. Each original 3 × 3 story sheet provides a third setup panel and two outcomes per row. For a longer story supply an array of five individual JPG filenames per additional scene, in reading order followed by outcomes A and B. Keep the smaller cover sheets for the shelf. The reader follows the device’s reduced motion setting.
