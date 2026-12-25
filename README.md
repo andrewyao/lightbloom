@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` writes a static site to `dist/`. Serve that folder over HTTP. Opening its `index.html` directly from disk does not work. The game makes no requests to other sites. Open the Field guide to review takeaways, change the birthday or gender, or clear everything the browser has saved.
+`npm run build` writes a static site to `dist/`. Serve that folder over HTTP. Opening its `index.html` directly from disk does not work. The game makes no requests to other sites. Open the Field guide to review takeaways, change the age band or gender, or clear everything the browser has saved.
 
 ## Deploy
 
@@ -34,12 +34,12 @@ The Sensitive shelf holds two drafts, The Promise and The Quiet Swing. `npm run 
 
 ## Age bands
 
-The first screen asks for a birth month and year, and a gender. The answers stay in the browser.
+The first screen asks for an age band (6–10, 10–12 or 12+) and a gender. The answers stay in the browser.
 
-- Each story has an age band. Readers can open it from one year before the band starts, so an 8–10 story opens at age 7.
-- Readers older than the band find the story on the For younger readers shelf.
+- Each story has its own, narrower age band, which its card shows.
+- 6–10 opens the stories that start at age 8 or younger. It leaves out puberty, dares and drugs.
+- 10–12 and 12+ open every story. For 12+, stories that end before age 12 move to the For younger readers shelf.
 - A story can also be limited to girls or boys. The Emergency Kit is for girls and Something Is Changing is for boys. A reader who prefers not to say gets both.
-- The birth day is not asked, so a reader turns a year older on the 1st of the birth month.
 
 The bands and rules are in `src/reader.js`. Give every new story a band there.
 

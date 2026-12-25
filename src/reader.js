@@ -26,36 +26,37 @@ const bands={
  promise:{min:10,max:13},
  swing:{min:11,max:14}
 }
-// Readers meet a topic this many years before its band starts.
-const EARLY=1
+// The age bands a reader can pick. They open stories written for readers starting at opensTo or younger.
+// Stories that end before from count as outgrown. 6–10 stops at 8, so it leaves out puberty, dares and drugs.
+export const readerBands=[
+ {id:'6-10',from:6,opensTo:8},
+ {id:'10-12',from:10,opensTo:12},
+ {id:'12+',from:12,opensTo:Infinity}
+]
 export const genders=['girl','boy','skip']
 export const readerKey='lightbloom.reader'
-export const firstAge=Math.min(...Object.values(bands).map(({min})=>min))-EARLY
 export function bandOf(id){
  if(!Object.hasOwn(bands,id))throw Error('No age band for '+id)
  return bands[id]
 }
-// The birth day is unknown, so a reader turns a year older on the 1st of the birth month.
-export const ageOf=({year,month},now)=>now.getFullYear()-year-(now.getMonth()+1<month)
-
-export function placeFor(id,reader,now){
+export function placeFor(id,reader){
  const {min,max,gender}=bandOf(id)
- const age=ageOf(reader,now)
+ const {from,opensTo}=readerBands.find(b=>b.id===reader.band)
  if(gender&&reader.gender!=='skip'&&reader.gender!==gender)return 'hidden'
- if(age<min-EARLY)return 'hidden'
- return age>max?'younger':'current'
+ if(min>opensTo)return 'hidden'
+ return max<from?'younger':'current'
 }
-export const birthYears=now=>Array.from({length:101},(_,i)=>now.getFullYear()-i)
 
-export function parseReader(text,now){
+// Answers saved when the game asked for a birthday have no band, so those readers are asked again.
+export function parseReader(text){
  try{
-   const {year,month,gender}=JSON.parse(text)
-   if(birthYears(now).includes(year)&&Number.isInteger(month)&&month>=1&&month<=12&&genders.includes(gender))return {year,month,gender}
+   const {band,gender}=JSON.parse(text)
+   if(readerBands.some(b=>b.id===band)&&genders.includes(gender))return {band,gender}
  }catch{}
  return null
 }
 export function loadReader(){
- try{return parseReader(localStorage.getItem(readerKey),new Date())}catch{return null}
+ try{return parseReader(localStorage.getItem(readerKey))}catch{return null}
 }
 export function saveReader(reader){
  try{localStorage.setItem(readerKey,JSON.stringify(reader))}catch{}

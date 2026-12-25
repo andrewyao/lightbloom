@@ -3,7 +3,7 @@ import {lead} from './stories/leads.js'
 import {flower,picture,scenePicture} from './art.js'
 import {locales,languageKey,preferredLanguage} from './i18n.js'
 import * as progress from './progress.js'
-import {bandOf,birthYears,clearReader,firstAge,genders,loadReader,placeFor,saveReader} from './reader.js'
+import {bandOf,clearReader,genders,loadReader,placeFor,readerBands,saveReader} from './reader.js'
 
 const main=document.querySelector('main')
 const home=document.querySelector('#home')
@@ -30,8 +30,7 @@ function enter(view){
 // The shelves this reader sees, without the empty ones. Outgrown stories share the last shelf.
 function library(){
  if(!reader)return []
- const now=new Date()
- const pick=(ids,place)=>ids.filter(i=>placeFor(t.stories[i][4],reader,now)===place)
+ const pick=(ids,place)=>ids.filter(i=>placeFor(t.stories[i][4],reader)===place)
  return [...shelves.map((ids,s)=>({name:t.shelves[s],ids:pick(ids,'current')})),{name:t.younger,ids:pick(shelves.flat(),'younger')}].filter(({ids})=>ids.length)
 }
 const visible=()=>library().flatMap(({ids})=>ids)
@@ -108,31 +107,26 @@ function shelf(){
  redraw=shelf
  const list=visible()
  show(`<section class="intro"><small>${t.tagline}</small><h1>${t.title}</h1><p>${t.intro}</p>
- ${list.length?scoreboard(list):`<p class="notice">${t.tooYoung(firstAge)}</p><button class="change">${t.change}</button>`}</section>
+ ${scoreboard(list)}</section>
  ${library().map(({name,ids})=>`<section class="shelf"><h2>${name}</h2><div class="grid">${ids.map(i=>card(i,list.indexOf(i))).join('')}</div></section>`).join('')}
  <footer>${t.footer}</footer>`)
  main.querySelectorAll('.card').forEach(b=>b.onclick=()=>readBook(+b.dataset.id))
- main.querySelector('.change')?.addEventListener('click',()=>welcome())
 }
 // draft keeps unsaved answers through a language switch.
 function welcome(draft={...reader}){
  redraw=()=>welcome(draft)
- const months=new Intl.DateTimeFormat(document.documentElement.lang,{month:'long'})
- const options=(label,values,chosen,text=String)=>`<option value="">${label}</option>`+values.map(v=>`<option value="${v}"${v===chosen?' selected':''}>${text(v)}</option>`).join('')
+ const choices=(name,legend,values,labels)=>`<fieldset><legend>${legend}</legend><div class="picks">${values.map((v,n)=>`<label><input type="radio" name="${name}" value="${v}"${v===draft[name]?' checked':''}><span>${labels[n]}</span></label>`).join('')}</div></fieldset>`
  show(`<form class="welcome">${reader?`<button type="button" class="back">← ${t.allStories}</button>`:''}
  <h1>${t.aboutYou}</h1><p>${t.whyAsk}</p>
- <fieldset><legend>${t.born}</legend><div class="born">
-  <select name="month" aria-label="${t.month}">${options(t.month,Array.from({length:12},(_,m)=>m+1),draft.month,m=>months.format(new Date(2000,m-1,1)))}</select>
-  <select name="year" aria-label="${t.year}">${options(t.year,birthYears(new Date()),draft.year)}</select>
- </div></fieldset>
- <fieldset><legend>${t.gender}</legend><div class="genders">${genders.map((g,n)=>`<label><input type="radio" name="gender" value="${g}"${g===draft.gender?' checked':''}><span>${t.genders[n]}</span></label>`).join('')}</div></fieldset>
+ ${choices('band',t.band,readerBands.map(({id})=>id),t.bands)}
+ ${choices('gender',t.gender,genders,t.genders)}
  <button class="primary">${reader?t.save:t.start}</button></form>`)
  const form=main.querySelector('form')
  const submit=form.querySelector('.primary')
- const check=()=>submit.disabled=!(draft.month&&draft.year&&draft.gender)
+ const check=()=>submit.disabled=!(draft.band&&draft.gender)
  check()
  form.onchange=({target:{name,value}})=>{
-   draft[name]=name==='gender'?value:Number(value)
+   draft[name]=value
    check()
  }
  form.onsubmit=e=>{

@@ -7,8 +7,8 @@ import {locales} from '../src/i18n.js'
 
 const total=locales.en.stories.length
 const unscored=['shield','promise','swing'].map(id=>locales.en.stories.findIndex(story=>story[4]===id))
-// Born in January, so the age holds all year. A ten-year-old who skips gender sees every story in its usual place.
-const aged=(age,gender='skip')=>({year:new Date().getFullYear()-age,month:1,gender})
+// A 10–12 reader who skips gender sees every story in its usual place.
+const answers=(band='10-12',gender='skip')=>({band,gender})
 const serve=outDir=>preview({build:{outDir},preview:{port:0,host:'127.0.0.1'}})
 const server=await serve('dist-draft')
 const publicServer=await serve('dist')
@@ -17,7 +17,7 @@ let browser
 try{
 browser=await chromium.launch({channel:'chrome',headless:true})
  const errors=[]
- const open=async(locale='en-US',address=url,reader=aged(10))=>{
+ const open=async(locale='en-US',address=url,reader=answers())=>{
    const localStorage=reader?[{name:'lightbloom.reader',value:JSON.stringify(reader)}]:[]
    const page=await browser.newPage({locale,reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:new URL(address).origin,localStorage}]}})
    page.on('pageerror',e=>errors.push(e.message))
@@ -26,9 +26,8 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    await page.goto(address)
    return page
  }
- const introduce=async(page,{year,month,gender})=>{
-   await page.selectOption('[name=month]',String(month))
-   await page.selectOption('[name=year]',String(year))
+ const introduce=async(page,{band,gender})=>{
+   await page.locator(`[value="${band}"]`).check()
    await page.locator(`[value=${gender}]`).check()
    await page.click('.primary')
  }
@@ -134,7 +133,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await page.click('.reset')
  assert.equal(await marks(),0)
  assert.equal(await page.locator('.welcome').count(),1)
- assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),['lightbloom.language'],'clearing removes the birthday too')
+ assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),['lightbloom.language'],'clearing removes the age band too')
  }
 
  const checkSwitching=async()=>{
@@ -254,7 +253,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await page.click('#guide')
  page.once('dialog',d=>d.accept())
  await page.click('.reset')
- await introduce(page,aged(10))
+ await introduce(page,answers())
  assert.equal(await score(),0)
  await page.reload()
  assert.equal(await score(),0)
@@ -291,24 +290,18 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await page.locator('main').press('Escape')
  await blocked()
  const start=page.locator('.primary')
- await page.selectOption('[name=month]','1')
  await page.locator('[value=girl]').check()
  assert.equal(await start.isDisabled(),true)
  await page.click('#home')
  await page.locator('main').press('Escape')
- assert.equal(await page.locator('[name=month]').inputValue(),'1','half-filled answers are kept')
- assert.equal(await page.locator('[value=girl]').isChecked(),true)
- await page.selectOption('[name=year]',String(aged(10).year))
+ assert.equal(await page.locator('[value=girl]').isChecked(),true,'half-filled answers are kept')
+ await page.locator('[value="10-12"]').check()
  assert.equal(await start.isDisabled(),false)
- await page.selectOption('[name=year]','')
- assert.equal(await start.isDisabled(),true,'a cleared answer blocks the start')
- await page.selectOption('[name=year]',String(aged(10).year))
  await page.setViewportSize({width:360,height:740})
  for(const lang of ['zh-Hans','zh-Hant','en']){
    await page.selectOption('#language',lang)
    await translated(page)
-   assert.equal(await page.locator('[name=month]').inputValue(),'1')
-   assert.equal(await page.locator('[name=year]').inputValue(),String(aged(10).year))
+   assert.equal(await page.locator('[value="10-12"]').isChecked(),true)
    assert.equal(await page.locator('[value=girl]').isChecked(),true)
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  }
@@ -324,7 +317,7 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.equal(await page.locator('[data-id="1"]').count(),1,'leaving without saving changes nothing')
  await page.click('#guide')
  await page.click('.change')
- await introduce(page,aged(10,'boy'))
+ await introduce(page,answers('10-12','boy'))
  assert.equal(await page.locator('[data-id="1"]').count(),0)
  assert.equal(await page.locator('[data-id="0"]').count(),1)
  }
@@ -335,17 +328,15 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.equal(await page.locator('.shelf').filter({hasText:'For younger readers'}).locator('.card').count(),younger.length)
  if(younger.length)assert.equal(await page.locator('.shelf h2').last().innerText(),'For younger readers')
  const count=ids.length+younger.length
- if(count){
-   assert.ok((await page.locator('aside').innerText()).includes(`0 of ${count} finished`))
-   assert.equal(await page.locator('.num').last().innerText(),String(count).padStart(2,'0'))
- }else assert.match(await page.locator('.notice').innerText(),/start at age 6/)
+ assert.ok((await page.locator('aside').innerText()).includes(`0 of ${count} finished`))
+ assert.equal(await page.locator('.num').last().innerText(),String(count).padStart(2,'0'))
  await page.click('#guide')
  assert.deepEqual(await page.locator('summary').allTextContents(),[...ids,...younger].map(i=>locales.en.stories[i][1]))
  }
 
  // Periods is hidden from a boy, so the top rank must not depend on it.
  const checkTopRank=async()=>{
- const page=await open('en-US',url,aged(10,'boy'))
+ const page=await open('en-US',url,answers('10-12','boy'))
  await page.evaluate(found=>{
    localStorage.setItem('lightbloom.found',JSON.stringify(found.panels))
    for(const id of found.ids)localStorage.setItem('lightbloom.completed.'+id,'yes')
@@ -371,9 +362,8 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    checkDrafts(),
    checkWelcome(),
    checkTopRank(),
-   checkLibrary(aged(5),[]),
-   checkLibrary(aged(6),[4,7,15,16,17,19]),
-   checkLibrary(aged(13,'girl'),[3,5,8,9,10,12,21,22,23],[1,2,4,6,7,11,13,14,15,16,17,18,19,20]),
+   checkLibrary(answers('6-10'),[4,7,11,14,15,16,17,18,19]),
+   checkLibrary(answers('12+','girl'),[1,2,3,5,6,7,8,9,10,12,13,14,20,21,22,23],[4,11,15,16,17,18,19]),
    ...['en','zh-Hans','zh-Hant'].flatMap(lang=>[[1280,920,0],[360,740,1]].map(view=>checkStories(lang,...view))),
    ...detections.map(([locale,lang])=>checkDetection(locale,lang))
  ])
