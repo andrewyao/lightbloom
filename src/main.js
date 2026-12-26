@@ -16,16 +16,20 @@ const shelves=[[0,1,2,3,4,5,6,7],[8,9,10],[11,12,13],[14,15,16],[17,18,19],[20,2
 // Drafts awaiting expert review. Only the dev server and `vite build --mode draft` show them.
 if(import.meta.env.MODE!=='production')shelves.push([22,23])
 let reader=loadReader()
+// Kept in memory only, so the review note returns on every visit and nothing more is saved.
+let noteRead=false
 let toastTimer
 let t
 let redraw=shelf
 home.innerHTML=flower(40)
 home.onclick=()=>enter(shelf)
 guide.onclick=()=>enter(fieldGuide)
-// Nothing opens until the reader has answered the first screen.
+// Nothing opens until the reader has answered the first screen and seen the review note.
 function enter(view){
- if(reader)view()
- else if(!main.querySelector('.welcome'))welcome()
+ if(!reader){
+   if(!main.querySelector('.welcome'))welcome()
+ }else if(!noteRead)reviewNote()
+ else view()
 }
 // The shelves this reader sees, without the empty ones. Outgrown stories share the last shelf.
 function library(){
@@ -56,7 +60,7 @@ language.onchange=()=>{
 function show(html){
  clearToast()
  main.innerHTML=html
- points.hidden=guide.hidden=!reader
+ points.hidden=guide.hidden=!(reader&&noteRead)
  const score=progress.points(visible())
  points.textContent='★ '+score
  points.setAttribute('aria-label',t.points(score))
@@ -133,13 +137,22 @@ function welcome(draft={...reader}){
    e.preventDefault()
    reader=draft
    saveReader(reader)
-   shelf()
+   enter(shelf)
  }
  form.querySelector('.back')?.addEventListener('click',shelf)
+}
+function reviewNote(){
+ redraw=reviewNote
+ show(`<section class="review" aria-labelledby="noteTitle"><h1 id="noteTitle">${t.noteTitle}</h1><p class="notice">${t.note}</p><button class="primary">${t.noteDone}</button></section>`)
+ main.querySelector('.primary').onclick=()=>{
+   noteRead=true
+   shelf()
+ }
 }
 function fieldGuide(){
  redraw=fieldGuide
  show(`<article><button class="back">← ${t.allStories}</button><h1>${t.guide}</h1>
+ <section class="notice" aria-labelledby="noteTitle"><h2 id="noteTitle">${t.noteTitle}</h2><p>${t.note}</p></section>
  <p>${t.safety}</p>
  ${visible().map(i=>t.stories[i]).map(([title,topic,,,,summary])=>`<details><summary>${topic}</summary><p>${summary}</p></details>`).join('')}
  <p>${t.privacy}</p>
@@ -151,6 +164,7 @@ function fieldGuide(){
    progress.clearProgress()
    clearReader()
    reader=null
+   noteRead=false
    welcome()
  }
 }

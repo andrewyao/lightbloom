@@ -9,6 +9,10 @@ npm run dev
 
 `npm run build` writes a static site to `dist/`. Serve that folder over HTTP. Opening its `index.html` directly from disk does not work. The game makes no requests to other sites. Open the Field guide to review takeaways, change the age band or gender, or clear everything the browser has saved.
 
+## Review status
+
+**The expert review is outstanding.** A child health professional and a safeguarding educator still need to review the stories and the age bands. Until they do, the game shows a note about this on every visit, before the first story. The Field guide shows the same note. Its text is `note` in `src/i18n.js`. A fluent reader also needs to check the Chinese versions of the note.
+
 ## Deploy
 
 The game is live at [andrewyao.app/manga](https://andrewyao.app/manga/). `scripts/deploy-web.sh` builds it into `public/manga` in the sibling `andrewyao-app` checkout. It does not commit or push there. The site adds the page's search text and a count of page loads.
