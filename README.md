@@ -2,7 +2,7 @@
 
 Twenty-two manga stories about growing up, from puberty and crushes to vaping, studying and standing up to bullies.
 
-In Chinese, the game is 照亮我的路: 关于成长的漫画故事 (Simplified) or 關於成長的漫畫故事 (Traditional).
+In Chinese, the game is 照亮我的路: 成长漫画故事 (Simplified) or 成長漫畫故事 (Traditional).
 
 A manga reading game built with Vite. Requires Node 20.19 or later in the 20 line, or Node 22.12 or later.
 
