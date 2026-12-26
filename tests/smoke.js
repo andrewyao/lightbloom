@@ -93,7 +93,9 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  await translated(page)
  assert.equal(await page.locator('h1').innerText(),locales[lang].title)
  assert.equal(await page.locator('#home').getAttribute('aria-label'),locales[lang].title)
- assert.ok((await page.title()).startsWith(locales[lang].title))
+ assert.equal(await page.locator('.intro small').textContent(),locales[lang].tagline)
+ assert.equal(await page.title(),`${locales[lang].title} · ${locales[lang].tagline}`)
+ for(const name of ['application-name','apple-mobile-web-app-title'])assert.equal(await page.locator(`meta[name=${name}]`).getAttribute('content'),locales[lang].title)
  assert.ok((await page.locator('#guide').boundingBox()).height<50,'guide button stays on one line')
  await page.click('.card')
  await page.click('.primary')
@@ -405,6 +407,29 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.match(await page.locator('.score').innerText(),/Manga Master[^]*Every panel found!/)
  }
 
+ // Written out in full, as published builds saved it, so a renamed key fails here.
+ const checkOldLinks=async()=>{
+ const address=publicServer.resolvedUrls.local[0]
+ for(const old of ['','index.html','?utm_source=share','#volcano','?story=volcano&lang=en#scene-2']){
+   const page=await open('en-US',address,null)
+   await page.evaluate(()=>{
+     localStorage.setItem('lightbloom.reader','{"band":"10-12","gender":"skip"}')
+     localStorage.setItem('lightbloom.language','zh-Hant')
+     localStorage.setItem('lightbloom.found','["volcano.0.0","volcano.0.1","volcano.1.0","volcano.2.0"]')
+     localStorage.setItem('lightbloom.completed.volcano','yes')
+   })
+   await page.goto('about:blank')
+   await page.goto(address+old)
+   await dismissNote(page)
+   assert.equal(await page.locator('html').getAttribute('lang'),'zh-Hant')
+   assert.equal(await page.locator('h1').innerText(),'照亮我的路')
+   assert.match(await page.locator('#points').innerText(),/ 70$/)
+   assert.match(await page.locator('aside').innerText(),/1 \/ 22/)
+   assert.equal(await page.locator('[data-id="11"] .num').innerText(),'✓ 已完成')
+   await page.close()
+ }
+ }
+
  const checkDetection=async(locale,lang)=>{
    const visitor=await open(locale)
    assert.equal(await visitor.locator('html').getAttribute('lang'),lang,locale)
@@ -420,13 +445,14 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    checkWelcome(),
    checkNote(),
    checkTopRank(),
+   checkOldLinks(),
    checkLibrary(answers('6-10'),[4,7,11,14,15,16,17,18,19]),
    checkLibrary(answers('12+','girl'),[1,2,3,5,6,7,8,9,10,12,13,14,20,21,22,23],[4,11,15,16,17,18,19]),
    ...['en','zh-Hans','zh-Hant'].flatMap(lang=>[[1280,920,0],[360,740,1]].map(view=>checkStories(lang,...view))),
    ...detections.map(([locale,lang])=>checkDetection(locale,lang))
  ])
  assert.deepEqual(errors,[])
- console.log('144 choices in 3 languages, hidden drafts, age bands, first screen, review note, scoring, switching, detection, storage, reset and layout passed')
+ console.log('144 choices in 3 languages, hidden drafts, age bands, first screen, review note, scoring, old links and saved progress, switching, detection, storage, reset and layout passed')
 }finally{
  await browser?.close()
  await server.close()

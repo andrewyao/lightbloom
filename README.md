@@ -1,4 +1,8 @@
-# What Would You Do?
+# Light My Way: manga stories about growing up
+
+Twenty-two manga stories about growing up, from puberty and crushes to vaping, studying and standing up to bullies.
+
+In Chinese, the game is 照亮我的路: 关于成长的漫画故事 (Simplified) or 關於成長的漫畫故事 (Traditional).
 
 A manga reading game built with Vite. Requires Node 20.19 or later in the 20 line, or Node 22.12 or later.
 
@@ -11,7 +15,7 @@ npm run dev
 
 ## Review status
 
-**The expert review is outstanding.** A child health professional and a safeguarding educator still need to review the stories and the age bands. Until they do, the game shows a note about this on every visit, before the first story. The Field guide shows the same note. Its text is `note` in `src/i18n.js`. A fluent reader also needs to check the Chinese versions of the note.
+**The expert review is outstanding.** A child health professional and a safeguarding educator still need to review the stories and the age bands. Until they do, the game shows a note about this on every visit, before the first story. The Field guide shows the same note. Its text is `note` in `src/i18n.js`. A fluent reader also needs to check the Chinese versions of the note, the name and its description.
 
 ## Deploy
 

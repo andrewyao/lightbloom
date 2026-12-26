@@ -4,7 +4,7 @@ You are reading a manga in a browser. Sam's volcano report is due tomorrow, and 
 
 That last part could easily go wrong. To redraw the page, the game makes both the drawing and the scoring calls again for every choice in the open story.
 
-What Would You Do? is a manga reading game I wrote for children. Each story has its own age band. The game has 24 short stories, in English and two Chinese scripts. It is plain JavaScript built with Vite, with no server. This post is about how it keeps score, and about the places where it finds things by counting.
+Light My Way is a manga reading game I wrote for children. Each story has its own age band. The game has 24 short stories, in English and two Chinese scripts. It is plain JavaScript built with Vite, with no server. This post is about how it keeps score, and about the places where it finds things by counting.
 
 ![The interactive explainer: two manga panels, the score, and the saved list of found panels](explainer.png)
 
