@@ -4,8 +4,10 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import {locales} from '../src/i18n.js'
+import {shelves} from '../src/shelves.js'
 
 const total=locales.en.stories.length
+const released=shelves.flat()
 const unscored=['shield','promise','swing'].map(id=>locales.en.stories.findIndex(story=>story[4]===id))
 // A 10–12 reader who skips gender sees every story in its usual place.
 const answers=(band='10-12',gender='skip')=>({band,gender})
@@ -407,16 +409,53 @@ browser=await chromium.launch({channel:'chrome',headless:true})
  assert.match(await page.locator('.score').innerText(),/Manga Master[^]*Every panel found!/)
  }
 
+ // Plays both paths of every released story in the published build and loads each picture on the way.
+ const checkReleased=async lang=>{
+ const page=await open('en-US',publicServer.resolvedUrls.local[0])
+ await page.setViewportSize({width:390,height:844})
+ await page.selectOption('#language',lang)
+ const drawn=()=>page.evaluate(()=>Promise.all(Array.from(document.querySelectorAll('.ink'),async el=>{
+   const img=new Image()
+   img.src=el.style.backgroundImage.slice(5,-2)
+   await img.decode()
+   return img.naturalWidth>0
+ })))
+ const covers=await drawn()
+ assert.equal(covers.length,released.length)
+ assert.ok(covers.every(Boolean))
+ for(const i of released)for(const j of [0,1]){
+   const story=locales[lang].stories[i]
+   await page.locator(`[data-id="${i}"]`).click()
+   assert.equal(await page.locator('.reader h1').innerText(),story[0])
+   const {start,nodes}=storyGraph(story)
+   for(let id=start;id!==null;id=nodes.get(id).choices[j].next){
+     await page.click('.primary')
+     const scene=page.locator('.scene').last()
+     await scene.locator('.choice').nth(j).click()
+     assert.equal(await scene.locator('.result p').innerText(),nodes.get(id).choices[j].text)
+     await page.click('.primary')
+   }
+   assert.equal(await page.locator('.ending').count(),1)
+   const pictures=await drawn()
+   assert.equal(pictures.length,await page.locator('.scene').count()*4)
+   assert.ok(pictures.every(Boolean))
+   await page.click('.actions .primary')
+ }
+ assert.match(await page.locator('aside').innerText(),lang==='en'?/22 of 22/:/22 \/ 22/)
+ await page.close()
+ }
+
  // Written out in full, as published builds saved it, so a renamed key fails here.
  const checkOldLinks=async()=>{
  const address=publicServer.resolvedUrls.local[0]
- for(const old of ['','index.html','?utm_source=share','#volcano','?story=volcano&lang=en#scene-2']){
+ for(const old of ['','index.html','?utm_source=share','#volcano','?story=volcano&lang=en#scene-2','?story=promise','#swing','#/stories/the-quiet-swing']){
    const page=await open('en-US',address,null)
    await page.evaluate(()=>{
      localStorage.setItem('lightbloom.reader','{"band":"10-12","gender":"skip"}')
      localStorage.setItem('lightbloom.language','zh-Hant')
      localStorage.setItem('lightbloom.found','["volcano.0.0","volcano.0.1","volcano.1.0","volcano.2.0"]')
      localStorage.setItem('lightbloom.completed.volcano','yes')
+     localStorage.setItem('lightbloom.completed.promise','yes')
    })
    await page.goto('about:blank')
    await page.goto(address+old)
@@ -426,6 +465,11 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    assert.match(await page.locator('#points').innerText(),/ 70$/)
    assert.match(await page.locator('aside').innerText(),/1 \/ 22/)
    assert.equal(await page.locator('[data-id="11"] .num').innerText(),'✓ 已完成')
+   assert.equal(await page.locator('.card').count(),released.length)
+   await page.click('#guide')
+   page.once('dialog',d=>d.accept())
+   await page.click('.reset')
+   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage)),['lightbloom.language'],'clearing removes marks for stories this build does not have')
    await page.close()
  }
  }
@@ -446,13 +490,14 @@ browser=await chromium.launch({channel:'chrome',headless:true})
    checkNote(),
    checkTopRank(),
    checkOldLinks(),
+   ...Object.keys(locales).map(checkReleased),
    checkLibrary(answers('6-10'),[4,7,11,14,15,16,17,18,19]),
    checkLibrary(answers('12+','girl'),[1,2,3,5,6,7,8,9,10,12,13,14,20,21,22,23],[4,11,15,16,17,18,19]),
    ...['en','zh-Hans','zh-Hant'].flatMap(lang=>[[1280,920,0],[360,740,1]].map(view=>checkStories(lang,...view))),
    ...detections.map(([locale,lang])=>checkDetection(locale,lang))
  ])
  assert.deepEqual(errors,[])
- console.log('144 choices in 3 languages, hidden drafts, age bands, first screen, review note, scoring, old links and saved progress, switching, detection, storage, reset and layout passed')
+ console.log('144 choices in 3 languages, every released story and picture in the published build, hidden drafts, age bands, first screen, review note, scoring, old links and saved progress, switching, detection, storage, reset and layout passed')
 }finally{
  await browser?.close()
  await server.close()
