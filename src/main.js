@@ -3,6 +3,7 @@ import {lead} from './stories/leads.js'
 import {flower,picture,scenePicture} from './art.js'
 import {locales,languageKey,preferredLanguage} from './i18n.js'
 import * as progress from './progress.js'
+import {shelves as releasedShelves,draftShelves} from './shelves.js'
 import {bandOf,clearReader,genders,loadReader,placeFor,readerBands,saveReader} from './reader.js'
 
 const main=document.querySelector('main')
@@ -11,10 +12,8 @@ const points=document.querySelector('#points')
 const guide=document.querySelector('#guide')
 const language=document.querySelector('#language')
 const toast=document.querySelector('#toast')
-// Story positions on each shelf, in the order of locales[code].shelves.
-const shelves=[[0,1,2,3,4,5,6,7],[8,9,10],[11,12,13],[14,15,16],[17,18,19],[20,21]]
-// Drafts awaiting expert review. Only the dev server and `vite build --mode draft` show them.
-if(import.meta.env.MODE!=='production')shelves.push([22,23])
+const homeScreenNames=document.querySelectorAll('meta[name=application-name],meta[name=apple-mobile-web-app-title]')
+const shelves=[...releasedShelves,...draftShelves]
 let reader=loadReader()
 // Kept in memory only, so the review note returns on every visit and nothing more is saved.
 let noteRead=false
@@ -43,6 +42,7 @@ function setLanguage(code){
  document.documentElement.lang=code
  document.title=`${t.title} · ${t.tagline}`
  home.setAttribute('aria-label',t.title)
+ homeScreenNames.forEach(meta=>meta.content=t.title)
  guide.textContent=t.guide
  language.value=code
  language.setAttribute('aria-label',t.language)

@@ -1,4 +1,8 @@
-# What Would You Do?
+# Light My Way: manga stories about growing up
+
+Twenty-two manga stories about growing up, from puberty and crushes to vaping, studying and standing up to bullies.
+
+In Chinese, the game is 照亮我的路: 成长漫画故事 (Simplified) or 成長漫畫故事 (Traditional).
 
 A manga reading game built with Vite. Requires Node 20.19 or later in the 20 line, or Node 22.12 or later.
 
@@ -11,7 +15,7 @@ npm run dev
 
 ## Review status
 
-**The expert review is outstanding.** A child health professional and a safeguarding educator still need to review the stories and the age bands. Until they do, the game shows a note about this on every visit, before the first story. The Field guide shows the same note. Its text is `note` in `src/i18n.js`. A fluent reader also needs to check the Chinese versions of the note.
+**The expert review is outstanding.** A child health professional and a safeguarding educator still need to review the stories and the age bands. Until they do, the game shows a note about this on every visit, before the first story. The Field guide shows the same note. Its text is `note` in `src/i18n.js`. A fluent reader also needs to check the Chinese versions of the note, the name and its description.
 
 ## Deploy
 
@@ -34,7 +38,7 @@ The rules are in `src/progress.js`. The score is derived from the panels found, 
 
 The 24 fictional stories are a prototype. They were first written for ages 11–12, and the age bands were added later without changing the text. The library groups the stories into shelves. A child health professional and a safeguarding educator should review the scripts and the age bands before use with children. Each decision starts with three manga panels. Keep reading reveals two covered outcomes. Selecting an alternative earlier in the story replaces its result and removes everything that followed, while keeping earned points. It has no audio or free-text input.
 
-The Sensitive shelf holds two drafts, The Promise and The Quiet Swing. `npm run dev` shows them. The published build hides them, although their text and art are still in its files. To publish them after an expert review, move `[22,23]` into the main `shelves` list in `src/main.js`. Check the crisis line numbers in each language first.
+The Sensitive shelf holds two drafts, The Promise and The Quiet Swing. `npm run dev` shows them, and `npx vite build --mode draft --outDir dist-draft` builds a copy with them. Every other build includes only released stories: the ones in `shelves` in `src/shelves.js`. `scripts/released.js` leaves the rest out, then searches the finished files and fails the build if it finds any draft words or pictures. To release the drafts after an expert review, move `[22,23]` from `draftShelves` to `shelves`. Released stories must come before drafts in the story files. Check the crisis line numbers in each language first.
 
 ## Age bands
 
@@ -53,7 +57,7 @@ The menu in the header switches between English, Simplified Chinese and Traditio
 
 The Chinese scripts are draft translations. A native speaker, a child health professional and a safeguarding educator should review them before use with children.
 
-Interface text is in `src/i18n.js`. Stories are in `src/stories/`, one file per language. All three story files must keep the same order and shape. Add new stories at the end. Art files are named by position, and saved progress uses each story's id. `shelves` in `src/main.js` lists the stories on each shelf.
+Interface text is in `src/i18n.js`. Stories are in `src/stories/`, one file per language. All three story files must keep the same order and shape. Add new stories at the end. Art files are named by position, and saved progress uses each story's id. `src/shelves.js` lists the stories on each shelf.
 
 ## Editorial references
 

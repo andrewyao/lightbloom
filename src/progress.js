@@ -8,7 +8,8 @@ const unscored=new Set(['shield','promise','swing'])
 
 const foundKey='lightbloom.found'
 const ids=stories.map(story=>story[4])
-const doneKey=i=>'lightbloom.completed.'+ids[i]
+const donePrefix='lightbloom.completed.'
+const doneKey=i=>donePrefix+ids[i]
 const panelId=(i,n,j)=>[ids[i],n,j].join('.')
 const panels=stories.map((story,i)=>[...storyGraph(story).nodes.keys()].flatMap(n=>[0,1].map(j=>panelId(i,n,j))))
 
@@ -52,6 +53,7 @@ export function clearProgress(){
  found.clear()
  try{
    localStorage.removeItem(foundKey)
-   ids.forEach((_,i)=>localStorage.removeItem(doneKey(i)))
+   // By prefix, so marks for stories missing from this build go too.
+   Object.keys(localStorage).filter(key=>key.startsWith(donePrefix)).forEach(key=>localStorage.removeItem(key))
  }catch{}
 }
